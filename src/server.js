@@ -155,14 +155,16 @@ function page(title, body) {
 }
 
 // ------------------------------------------------------------------ boot
-await hydrateFromSheet();
-startWorkers();
-if (config.autopilot) {
-  runDailyPlan();
-  setInterval(() => runDailyPlan(), 10 * 60 * 1000); // catches up after a sleeping instance wakes
-  cron.schedule('0 9 * * *', () => runDailyPlan(), { timezone: process.env.TZ });
-}
-app.listen(config.port, () => {
+// Listen first so the host's health check passes, then restore from the Sheet in the background.
+app.listen(config.port, async () => {
+  console.log('[boot] listening; restoring ledger from Google Sheet…');
+  await hydrateFromSheet().catch((e) => console.error('[boot] hydrate error', e.message));
+  startWorkers();
+  if (config.autopilot) {
+    runDailyPlan();
+    setInterval(() => runDailyPlan(), 10 * 60 * 1000); // catches up after a sleeping instance wakes
+    cron.schedule('0 9 * * *', () => runDailyPlan(), { timezone: process.env.TZ });
+  }
   console.log(`\n🧭 ${agency.name} Boss Command Center → http://localhost:${config.port}`);
   console.log(`   Boss login: ${config.bossUser} / ${config.bossPassword === 'ExportPilot2026!' ? 'ExportPilot2026! (default — set BOSS_PASSWORD)' : '(from env)'}`);
   console.log(`   Claude API: ${llmEnabled() ? config.model : 'OFF (offline generators)'} · Google Sheet bridge: ${bridgeEnabled() ? 'ON' : 'OFF'} · Autopilot: ${config.autopilot ? 'ON' : 'OFF'}\n`);

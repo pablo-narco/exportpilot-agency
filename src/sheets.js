@@ -32,6 +32,7 @@ async function call(action, payload) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // Apps Script friendly (no CORS preflight)
     body: JSON.stringify({ token: config.bridgeToken, action, ...payload }),
     redirect: 'follow',
+    signal: AbortSignal.timeout(30000),
   });
   const text = await res.text();
   let data;
