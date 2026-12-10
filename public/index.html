@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExportPilot AI — Boss Command Center</title>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+<aside id="nav">
+  <div class="brand"><span>🧭</span><div><b>ExportPilot AI</b><small>Boss Command Center</small></div></div>
+  <button data-view="overview" class="on">👥 Team overview</button>
+  <button data-view="assign">➕ Assign task</button>
+  <button data-view="board">📋 Live task board</button>
+  <button data-view="reports">📊 Reports</button>
+  <button data-view="chat">💬 Chat</button>
+  <button data-view="plan">🗺️ Agency plan</button>
+  <div class="navfoot">
+    <div id="modes"></div>
+    <button id="logout" class="ghost">Sign out</button>
+  </div>
+</aside>
+
+<main>
+  <header>
+    <div><h1 id="title">Team overview</h1><div class="sub" id="subtitle"></div></div>
+    <div class="live"><span class="dot"></span><span id="liveText">connecting…</span></div>
+  </header>
+
+  <!-- E) Employee overview -->
+  <section id="v-overview" class="view">
+    <div class="tiles" id="tiles"></div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <!-- A) Task assignment -->
+  <section id="v-assign" class="view" hidden>
+    <div class="grid2">
+      <form id="assignForm" class="panel">
+        <h3>New task</h3>
+        <label>Assign to</label><select name="agentId" id="agentSelect" required></select>
+        <label>Title</label><input name="title" required maxlength="200" placeholder="e.g. Find 8 wholesale buyers in Poland for AltaiWool">
+        <label>Description</label><textarea name="description" rows="5" placeholder="Context, client, markets, numbers (e.g. unit cost $4.50) …"></textarea>
+        <div class="row">
+          <div><label>Priority</label><select name="priority"><option>Urgent</option><option>High</option><option selected>Medium</option><option>Low</option></select></div>
+          <div><label>Deadline</label><input type="date" name="deadline" id="deadline" required></div>
+        </div>
+        <button class="primary">Assign task</button>
+        <p class="hint">The employee picks it up automatically: <b>Queued → In Progress → Completed / Blocked</b>. Every task is written to the Google Sheet ledger. Assign broad goals to the Project Manager — she splits them into sub-tasks for the team.</p>
+      </form>
+      <div class="panel">
+        <h3>Recently assigned by you</h3>
+        <div id="recent"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- B) Live task board -->
+  <section id="v-board" class="view" hidden>
+    <div class="filters panel">
+      <select id="fAgent"><option value="">All employees</option></select>
+      <select id="fStatus"><option value="">All statuses</option><option>Queued</option><option>In Progress</option><option>Blocked</option><option>Completed</option></select>
+      <select id="fPriority"><option value="">All priorities</option><option>Urgent</option><option>High</option><option>Medium</option><option>Low</option></select>
+      <input type="date" id="fDate" title="Created on">
+      <input id="fQ" placeholder="Search…">
+      <button id="fClear" class="ghost">Clear</button>
+      <span class="spacer"></span>
+      <a class="btn ghost" href="/api/export/tasks.csv">⬇ Ledger CSV</a>
+    </div>
+    <div class="kanban" id="kanban"></div>
+  </section>
+
+  <!-- C) Reports -->
+  <section id="v-reports" class="view" hidden>
+    <div class="filters panel">
+      <div class="seg" id="period"><button data-p="daily" class="on">Daily</button><button data-p="weekly">Weekly</button></div>
+      <span class="spacer"></span>
+      <a class="btn ghost" id="expReport" href="/api/export/report.csv?period=daily">⬇ Report CSV</a>
+      <a class="btn ghost" href="/api/export/leads.csv">⬇ Leads CSV</a>
+      <a class="btn ghost" href="/report/print" target="_blank">🖨 PDF</a>
+      <a class="btn ghost" href="/api/email/preview" target="_blank">✉ Email preview</a>
+      <button class="primary" id="sendEmail">Send daily email now</button>
+    </div>
+    <div class="tiles" id="rtiles"></div>
+    <div class="grid3">
+      <div class="panel"><h3>Last 7 days</h3><canvas id="cTrend" height="200"></canvas></div>
+      <div class="panel"><h3>Task status</h3><canvas id="cStatus" height="200"></canvas></div>
+      <div class="panel"><h3 id="cAgentTitle">Completed per employee</h3><canvas id="cAgents" height="200"></canvas></div>
+    </div>
+    <div class="panel"><h3>Per-employee report</h3><div class="tablewrap"><table id="agentTable"></table></div></div>
+    <div class="grid2">
+      <div class="panel"><h3 id="leadsTitle">🎯 Sales — leads</h3><div class="tablewrap"><table id="leadsTable"></table></div></div>
+      <div class="panel"><h3 id="postsTitle">✍️ Content — posts</h3><div class="tablewrap"><table id="postsTable"></table></div></div>
+    </div>
+  </section>
+
+  <!-- D) Chat -->
+  <section id="v-chat" class="view" hidden>
+    <div class="chat">
+      <div class="threads" id="threads"></div>
+      <div class="convo">
+        <div class="convohead" id="convoHead"></div>
+        <div class="msgs" id="msgs"></div>
+        <div class="chips" id="chips"></div>
+        <form id="chatForm"><input id="chatInput" placeholder="Message…" autocomplete="off"><button class="primary">Send</button></form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Agency plan -->
+  <section id="v-plan" class="view" hidden>
+    <div class="panel" id="planIntro"></div>
+    <div class="panel"><h3>Workflow</h3><pre class="mermaid" id="mermaid"></pre></div>
+    <div class="panel"><h3>The 7+1 team</h3><div class="tablewrap"><table id="rolesTable"></table></div></div>
+  </section>
+</main>
+
+<div id="modal" hidden><div class="modalbox"><button class="x" id="modalClose">✕</button><div id="modalBody"></div></div></div>
+<div id="toasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<script type="module" src="/app/app.js"></script>
+</body>
+</html>

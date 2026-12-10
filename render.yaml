@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: exportpilot-agency
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: Asia/Almaty
+      - key: BOSS_USER
+        value: boss
+      - key: BOSS_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BRIDGE_TOKEN
+        sync: false
+      - key: SHEETS_BRIDGE_URL
+        sync: false
+      - key: SHEET_URL
+        sync: false
+      - key: BOSS_EMAIL
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_MODEL
+        value: claude-opus-5-5
+      - key: CLAUDE_EFFORT
+        value: low

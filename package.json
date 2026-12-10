@@ -1,0 +1,21 @@
+{
+  "name": "exportpilot-agency",
+  "version": "1.0.0",
+  "description": "ExportPilot AI - autonomous B2B export-growth agency (1 PM + 7 AI employees) with Boss Command Center",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "smoke": "node scripts/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "express": "^4.21.2",
+    "node-cron": "^3.0.3",
+    "zod": "^3.25.0"
+  }
+}
