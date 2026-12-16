@@ -1,0 +1,200 @@
+{
+ "Germany|1008": {
+  "country": "Germany",
+  "hs": "1008",
+  "year": 2025,
+  "value": 139573377.821,
+  "suppliers": [
+   {
+    "name": "Poland",
+    "share": 0.4608289049326324
+   },
+   {
+    "name": "Ukraine",
+    "share": 0.11615663356512039
+   },
+   {
+    "name": "Bolivia (Plurinational State of)",
+    "share": 0.09330471949100168
+   }
+  ],
+  "growth": -0.2789369445560904,
+  "live": true
+ },
+ "Netherlands|1008": {
+  "country": "Netherlands",
+  "hs": "1008",
+  "year": 2025,
+  "value": 66926808.061,
+  "suppliers": [
+   {
+    "name": "Germany",
+    "share": 0.3783245594638579
+   },
+   {
+    "name": "Bolivia (Plurinational State of)",
+    "share": 0.11405853851632114
+   },
+   {
+    "name": "Belgium",
+    "share": 0.10436270943377242
+   }
+  ],
+  "growth": -0.0472952249893126,
+  "live": true
+ },
+ "United Arab Emirates|1008": {
+  "country": "United Arab Emirates",
+  "hs": "1008",
+  "year": 2023,
+  "value": 12519740.576,
+  "suppliers": [
+   {
+    "name": "India",
+    "share": 0.5721627656352486
+   },
+   {
+    "name": "Peru",
+    "share": 0.13384641780935255
+   },
+   {
+    "name": "Russian Federation",
+    "share": 0.053652472023873986
+   }
+  ],
+  "growth": 0.044715344841195215,
+  "live": true
+ },
+ "Poland|6110": {
+  "country": "Poland",
+  "hs": "6110",
+  "year": 2025,
+  "value": 2515517021,
+  "suppliers": [
+   {
+    "name": "China",
+    "share": 0.32440157875600395
+   },
+   {
+    "name": "Bangladesh",
+    "share": 0.21791724938600604
+   },
+   {
+    "name": "Türkiye",
+    "share": 0.10336848800038392
+   }
+  ],
+  "growth": 0.1983860815234293,
+  "live": true
+ },
+ "Italy|6110": {
+  "country": "Italy",
+  "hs": "6110",
+  "year": 2025,
+  "value": 2989702820.96,
+  "suppliers": [
+   {
+    "name": "China",
+    "share": 0.17925217641227562
+   },
+   {
+    "name": "Spain",
+    "share": 0.11479994616447933
+   },
+   {
+    "name": "Bangladesh",
+    "share": 0.11420033414269838
+   }
+  ],
+  "growth": 0.1181242891075458,
+  "live": true
+ },
+ "Japan|6110": {
+  "country": "Japan",
+  "hs": "6110",
+  "year": 2025,
+  "value": 4342322631.151,
+  "suppliers": [
+   {
+    "name": "China",
+    "share": 0.5553792074569452
+   },
+   {
+    "name": "Viet Nam",
+    "share": 0.1768561498309117
+   },
+   {
+    "name": "Cambodia",
+    "share": 0.050463493743880684
+   }
+  ],
+  "growth": 0.018925408983592185,
+  "live": true
+ },
+ "United Kingdom|4407": {
+  "country": "United Kingdom",
+  "hs": "4407",
+  "year": 2025,
+  "value": 2679439648.385,
+  "suppliers": [
+   {
+    "name": "Sweden",
+    "share": 0.35265660968723084
+   },
+   {
+    "name": "Latvia",
+    "share": 0.15530647819398355
+   },
+   {
+    "name": "Finland",
+    "share": 0.11494775501797198
+   }
+  ],
+  "growth": 0.15259109595314113,
+  "live": true
+ },
+ "Denmark|4407": {
+  "country": "Denmark",
+  "hs": "4407",
+  "year": 2025,
+  "value": 518316273.274,
+  "suppliers": [
+   {
+    "name": "Sweden",
+    "share": 0.4735988030617629
+   },
+   {
+    "name": "Finland",
+    "share": 0.10460457437796546
+   },
+   {
+    "name": "Poland",
+    "share": 0.0739030666354374
+   }
+  ],
+  "growth": 0.17736296644298322,
+  "live": true
+ },
+ "Saudi Arabia|4407": {
+  "country": "Saudi Arabia",
+  "hs": "4407",
+  "year": 2025,
+  "value": 571216307.407,
+  "suppliers": [
+   {
+    "name": "Finland",
+    "share": 0.22018227457463996
+   },
+   {
+    "name": "Austria",
+    "share": 0.12893204943906594
+   },
+   {
+    "name": "Sweden",
+    "share": 0.11515357802124598
+   }
+  ],
+  "growth": 0.1474865179406739,
+  "live": true
+ }
+}

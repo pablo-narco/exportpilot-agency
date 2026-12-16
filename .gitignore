@@ -1,5 +1,5 @@
 node_modules/
-data/
-data-test/
+/data/
+/data-test/
 .env
 DEPLOY_SECRETS.local.txt
