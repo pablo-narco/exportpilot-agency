@@ -16,7 +16,8 @@ if (fs.existsSync(envFile)) {
 }
 
 export const installed = JSON.parse(fs.readFileSync(path.join(ROOT, '.installed.json'), 'utf8'));
-process.env.TZ = process.env.TZ || installed.agency.timezone || 'UTC';
+// The agency's own timezone decides what "today" means in KPIs, deadlines and the daily plan.
+process.env.TZ = process.env.AGENCY_TZ || installed.agency.timezone || 'UTC';
 
 export const config = {
   port: Number(process.env.PORT || 3000),

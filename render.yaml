@@ -9,7 +9,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: TZ
+      - key: AGENCY_TZ
         value: Europe/Kiev
       - key: BOSS_USER
         value: boss
