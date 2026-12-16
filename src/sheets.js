@@ -12,6 +12,9 @@ const LEAD_HEADERS = ['Lead ID', 'Created', 'Company', 'Contact Role', 'Country'
 const POST_HEADERS = ['Post ID', 'Published', 'Platform', 'Title', 'Link', 'Client', 'Task ID', 'Body'];
 // A cell that starts with = or + would be read as a formula.
 const txt = (v) => (/^[=+]/.test(String(v ?? '')) ? `'${v}` : v ?? '');
+// Line breaks would stretch the rows of the Sheet, so they are stored as a visible mark and turned back on restore.
+const flat = (v) => txt(String(v ?? '').replace(/\r?\n/g, ' ⏎ '));
+const unflat = (v) => String(v || '').replace(/ ⏎ /g, '\n');
 const leadRow = (l) => [l.id, l.createdAt, txt(l.company), l.contactRole, l.country, l.industry, l.source, l.score, l.status, l.client, l.taskId, l.website || '', txt(l.phone), txt(l.city)];
 
 export const bridgeEnabled = () => Boolean(config.bridgeUrl);
@@ -24,10 +27,10 @@ export function taskLink(task) {
 export function taskToRow(t) {
   return [
     t.id, t.createdAt, t.assignedBy, employeeById[t.agentId]?.name + ' — ' + employeeById[t.agentId]?.title,
-    `${t.title}: ${t.description}`.slice(0, 6000), t.priority, t.status,
+    flat(`${t.title}: ${t.description}`.slice(0, 6000)), t.priority, t.status,
     t.status === 'Completed' ? taskLink(t) : '', t.completedAt || '',
     t.title, t.deadline || '', t.startedAt || '', t.blockedReason || '', t.agentId, t.parentId || '',
-    txt(t.summary || ''), txt((t.output || '').slice(0, 45000)),
+    txt(t.summary || ''), flat((t.output || '').slice(0, 45000)),
   ];
 }
 
@@ -73,9 +76,9 @@ export const sheets = {
   appendLead: (l) => enqueue('append', { sheet: 'Leads', headers: LEAD_HEADERS, row: leadRow(l) }),
   updateLead: (l) => enqueue('upsertTask', { sheet: 'Leads', headers: LEAD_HEADERS, key: l.id, row: leadRow(l) }),
   appendPost: (p) => enqueue('append', { sheet: 'Posts', headers: POST_HEADERS,
-    row: [p.id, p.publishedAt, p.platform, p.title, p.link, p.client, p.taskId, txt(p.body)] }),
+    row: [p.id, p.publishedAt, p.platform, p.title, p.link, p.client, p.taskId, flat(p.body)] }),
   appendChat: (m) => enqueue('append', { sheet: 'Chat', headers: ['Msg ID', 'Time', 'Thread', 'From', 'Text'],
-    row: [m.id, m.at, m.thread, m.role, txt(m.text.slice(0, 40000))] }),
+    row: [m.id, m.at, m.thread, m.role, flat(m.text.slice(0, 40000))] }),
   sendEmail: (to, subject, html) => enqueue('sendEmail', { to, subject, html }),
   ping: () => (bridgeEnabled() ? call('ping', {}) : Promise.resolve({ ok: false, skipped: true })),
 };
@@ -98,11 +101,11 @@ export async function hydrateFromSheet() {
       if (!r['Task ID']) continue;
       db.tasks.push({
         id: r['Task ID'], createdAt: r['Timestamp'], assignedBy: r['Assigned By'], agentId: r['Agent ID'],
-        title: r['Title'], description: String(r['Task Description'] || '').replace(`${r['Title']}: `, ''),
+        title: r['Title'], description: unflat(r['Task Description']).replace(`${r['Title']}: `, ''),
         priority: r['Priority'], status: r['Status'], deadline: r['Deadline'] || null,
         startedAt: r['Started At'] || null, completedAt: r['Completion Time'] || null,
         blockedReason: r['Blocked Reason'] || null, parentId: r['Parent Task'] || null,
-        summary: r['Output Summary'] || '', output: r['Output'] || r['Output Summary'] || '',
+        summary: r['Output Summary'] || '', output: unflat(r['Output'] || r['Output Summary']),
         events: [['Timestamp', 'Queued', `Assigned by ${r['Assigned By']}`], ['Started At', 'In Progress', ''], ['Completion Time', 'Completed', '']].filter(([k]) => r[k]).map(([k, status, note]) => ({ at: r[k], status, note })),
       });
     }
@@ -113,11 +116,11 @@ export async function hydrateFromSheet() {
     }
     for (const r of data.sheets?.Posts || []) {
       if (!r['Post ID']) continue;
-      db.posts.push({ id: r['Post ID'], publishedAt: r['Published'], platform: r['Platform'], title: r['Title'], link: r['Link'], client: r['Client'], taskId: r['Task ID'], body: r['Body'] || '' });
+      db.posts.push({ id: r['Post ID'], publishedAt: r['Published'], platform: r['Platform'], title: r['Title'], link: r['Link'], client: r['Client'], taskId: r['Task ID'], body: unflat(r['Body']) });
     }
     for (const r of data.sheets?.Chat || []) {
       if (!r['Msg ID']) continue;
-      db.chats.push({ id: r['Msg ID'], at: r['Time'], thread: r['Thread'], role: r['From'], text: r['Text'] });
+      db.chats.push({ id: r['Msg ID'], at: r['Time'], thread: r['Thread'], role: r['From'], text: unflat(r['Text']) });
     }
     const maxSeq = (arr) => arr.reduce((m, x) => Math.max(m, Number(String(x.id).split('-')[1]) || 0), 0);
     db.seq = { task: maxSeq(db.tasks), lead: maxSeq(db.leads), post: maxSeq(db.posts), msg: maxSeq(db.chats) };

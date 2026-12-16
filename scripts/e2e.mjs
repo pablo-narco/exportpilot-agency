@@ -3,7 +3,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 const sheets = {}; let mails = 0;
 http.createServer((q, s) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => { const d = JSON.parse(b || '{}'); const o = { ok: d.token === 'tok' }; if (o.ok) {
-  if (d.action === 'upsertTask' || d.action === 'append') { const t = (sheets[d.sheet] ||= { h: d.headers, rows: [] }); const i = d.action === 'upsertTask' ? t.rows.findIndex((r) => r[0] === d.key) : -1; if (i > -1) t.rows[i] = d.row; else t.rows.push(d.row); if (d.row.length !== t.h.length) throw Error('row/header mismatch ' + d.sheet); }
+  if (d.action === 'upsertTask' || d.action === 'append') { const t = (sheets[d.sheet] ||= { h: d.headers, rows: [] }); const i = d.action === 'upsertTask' ? t.rows.findIndex((r) => r[0] === d.key) : -1; if (i > -1) t.rows[i] = d.row; else t.rows.push(d.row); if (d.row.some((v) => /\n/.test(String(v)))) throw Error('line break in ' + d.sheet); if (d.row.length !== t.h.length) throw Error('row/header mismatch ' + d.sheet); }
   if (d.action === 'dump') o.sheets = Object.fromEntries(Object.entries(sheets).map(([n, t]) => [n, t.rows.map((r) => Object.fromEntries(t.h.map((h, j) => [h, String(r[j] ?? '').replace(/^'/, '')])))]));
   if (d.action === 'sendEmail') mails++; } s.end(JSON.stringify(o)); }); }).listen(4555);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const B = 'http://localhost:3126'; let cookie = ''; let bad = 0;
