@@ -119,7 +119,7 @@ app.get('/report/print', (_req, res) => res.send('<!doctype html><meta charset="
 app.get('/output/:id', (req, res) => {
   const t = getTask(req.params.id);
   if (!t) return res.status(404).send('Task not found');
-  res.send(page(`${t.id} · ${t.title}`, `<p class="muted">${esc(employeeById[t.agentId].name)} — ${esc(employeeById[t.agentId].title)} · ${esc(t.status)} · completed ${t.completedAt ? new Date(t.completedAt).toLocaleString() : '—'}</p>${t.blockedReason ? `<p class="blocked">⛔ ${esc(t.blockedReason)}</p>` : ''}<div class="md" data-md="${esc(t.output || '_No output yet._')}"></div>`));
+  res.send(page(`${t.id} · ${t.title}`, `<p class="muted">${esc(employeeById[t.agentId].name)} — ${esc(employeeById[t.agentId].title)} · ${esc(t.status)} · completed ${t.completedAt ? new Date(t.completedAt).toLocaleString('en-GB') : '—'}</p>${t.blockedReason ? `<p class="blocked">⛔ ${esc(t.blockedReason)}</p>` : ''}<div class="md" data-md="${esc(t.output || '_No output yet._')}"></div>`));
 });
 
 app.get('/api/chat/:thread', (req, res) => res.json(history(req.params.thread)));

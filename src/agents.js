@@ -84,6 +84,7 @@ Recently completed agency work:\n${recent || '(none yet)'}`;
 
 // ---------------------------------------------------------------- open-data work (no LLM key needed)
 // Every figure comes from a public source or from the live ledger. Anything that is an assumption is labelled as one.
+const the = (c) => (/^(United|Netherlands|Czech)/.test(c) ? `the ${c}` : c);
 const pct = (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
 const hsIn = (text, client) => text.match(/\bHS\s*(?:code)?\s*:?\s*(\d{4,6})\b/i)?.[1] || client?.hs;
 const blocked = (reason) => ({ status: 'blocked', blocked_reason: reason });
@@ -170,7 +171,7 @@ async function openDataWork(emp, task) {
         for (const c of countries.slice(0, 3)) { const p = await importProfile(c, client.hs).catch(() => null); if (p) list.push(p); }
         ideas = list.flatMap((p) => [
           [`${p.country} imported ${usd(p.value)} in this category in ${p.year}`, `${p.country} imported ${usd(p.value)} of goods under HS ${p.hs} in ${p.year}${p.growth === null ? '' : `, ${pct(p.growth)} on the year before`}.\n\n${client.name} makes ${client.product} in ${client.origin} and is looking for distributors there.\n\nBuying in this category? Ask us for the spec sheet.\n\nSource: UN Comtrade.`],
-          [`Who supplies ${p.country} today? ${client.name} looked it up`, `Largest suppliers to ${p.country} under HS ${p.hs} in ${p.year}:\n\n${p.suppliers.map((s, i) => `${i + 1}. ${s.name}: ${Math.round(s.share * 100)}%`).join('\n')}\n\nIf you want a second source, ${client.name} offers ${client.product} from ${client.origin}.\n\nSource: UN Comtrade.`],
+          [`Who supplies ${the(p.country)} today? ${client.name} looked it up`, `Largest suppliers to ${the(p.country)} under HS ${p.hs} in ${p.year}:\n\n${p.suppliers.map((s, i) => `${i + 1}. ${s.name}: ${Math.round(s.share * 100)}%`).join('\n')}\n\nIf you want a second source, ${client.name} offers ${client.product} from ${client.origin}.\n\nSource: UN Comtrade.`],
         ]);
         ideas.push(
           [`Five things to ask a new supplier of ${client.product}`, `Before a first order, ask for:\n\n1. A written specification\n2. Samples from current production\n3. The certificate of origin\n4. The Incoterm and the named place\n5. Lead time in writing\n\n${client.name} is ready to answer all five.`],
@@ -293,7 +294,7 @@ function auditParent(parentId) {
   const kids = db.tasks.filter((t) => t.parentId === parentId);
   if (kids.length && kids.every((k) => k.status === 'Completed') && !parent.audited) {
     parent.audited = true;
-    parent.output += `\n\n### ✅ PM audit (${new Date().toLocaleString()})\nAll ${kids.length} sub-tasks delivered:\n` + kids.map((k) => `- ${k.id} ${employeeById[k.agentId].name}: ${k.summary || k.title}`).join('\n');
+    parent.output += `\n\n### ✅ PM audit (${new Date().toLocaleString('en-GB')})\nAll ${kids.length} sub-tasks delivered:\n` + kids.map((k) => `- ${k.id} ${employeeById[k.agentId].name}: ${k.summary || k.title}`).join('\n');
     parent.events.push({ at: new Date().toISOString(), status: 'Completed', note: 'PM audit: all sub-tasks completed' });
     save(); emit('task', parent);
   }

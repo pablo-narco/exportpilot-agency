@@ -3,7 +3,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const md = (s) => DOMPurify.sanitize(marked.parse(String(s || '')));
-const fmt = (iso) => (iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const fmt = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const today = () => new Date().toLocaleDateString('en-CA');
 const STATUS = ['Queued', 'In Progress', 'Blocked', 'Completed'];
 const SCLASS = { Queued: 'q', 'In Progress': 'p', Blocked: 'b', Completed: 'c' };
