@@ -12,6 +12,8 @@ ExportPilot AI is an agency of 8 autonomous AI employees: 1 Project Manager and 
 | E. Employee overview (8 cards: role, current task, active/idle, today's output) | 👥 Team overview |
 | Agency plan + workflow diagram | 🗺️ Agency plan |
 
+**Live dashboard:** https://exportpilot-ai.onrender.com (free hosting: the first load can take about a minute)
+
 Docs: [Proposal](docs/PROPOSAL.md) · [Agency Plan](docs/AGENCY_PLAN.md) · team config: [`.installed.json`](.installed.json)
 
 ## Architecture
@@ -51,7 +53,7 @@ Without `ANTHROPIC_API_KEY` the agents use built-in offline generators, and lead
 2. In the Sheet, open **Extensions → Apps Script** and paste in [`apps-script/Code.gs`](apps-script/Code.gs).
 3. Open **Project Settings → Script properties** and add:
    * `BRIDGE_TOKEN`: a long random string (use the same value on the server)
-   * `AGENCY_URL`: your public URL, e.g. `https://exportpilot-agency.onrender.com`
+   * `AGENCY_URL`: your public URL, e.g. `https://exportpilot-ai.onrender.com`
    * `BOSS_EMAIL`: your inbox
 4. Choose **Deploy → New deployment → Web app**, with *Execute as: Me* and *Who has access: Anyone*. Copy the `/exec` URL.
 5. After the server is deployed (next section), run `installDailyTrigger` once from the Apps Script editor and accept the permissions. It sends the first email straight away, then one every day at about 19:00. Keep at least 3 of these emails as evidence.
