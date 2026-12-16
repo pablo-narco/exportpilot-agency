@@ -14,7 +14,7 @@ ExportPilot AI is an agency of 8 autonomous AI employees: 1 Project Manager and 
 
 **Live dashboard:** https://exportpilot-ai.onrender.com (free hosting: the first load can take about a minute)
 
-Docs: [Proposal](docs/PROPOSAL.md) · [Agency Plan](docs/AGENCY_PLAN.md) · team config: [`.installed.json`](.installed.json)
+Docs: [Proposal](docs/PROPOSAL.md) · [Agency Plan](docs/AGENCY_PLAN.md) · [Presentation](docs/ExportPilot-AI-presentation.pptx) · team config: [`.installed.json`](.installed.json)
 
 ## Architecture
 
