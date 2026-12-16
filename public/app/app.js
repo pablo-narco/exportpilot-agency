@@ -194,8 +194,8 @@ function renderPlan() {
   const a = B.agency;
   $('#planIntro').innerHTML = `<h3>${esc(a.name)} — ${esc(a.type)}</h3><p><i>${esc(a.tagline)}</i></p><p><b>Problem:</b> ${esc(a.problem)}</p><p><b>Client:</b> ${esc(a.client)}</p><p><b>Services:</b></p><ol>${a.services.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
     <p><b>Active client accounts:</b> ${B.clients.map((c) => `${esc(c.name)} (${esc(c.product)}, ${esc(c.origin)} → ${c.targets.map(esc).join(', ')})`).join(' · ')}</p>`;
-  $('#rolesTable').innerHTML = '<tr><th>Employee</th><th>Responsibilities</th><th>Inputs</th><th>Outputs</th><th>Tools</th><th>KPIs</th><th>Reports to → hands off to</th></tr>' +
-    B.employees.map((e) => `<tr><td>${e.emoji} <b>${esc(e.name)}</b><br><small>${esc(e.title)}</small></td><td>${esc(e.responsibilities)}</td><td>${esc(e.inputs)}</td><td>${esc(e.outputs)}</td><td>${e.tools.map(esc).join(', ')}</td><td>${e.kpis.map(esc).join(', ')}</td><td>${esc(e.reportsTo === 'Boss' ? 'Boss' : emp(e.reportsTo).name)} → ${e.handsOffTo.map((h) => esc(emp(h).name.split(' ')[0])).join(', ')}</td></tr>`).join('');
+  $('#rolesTable').innerHTML = '<tr><th>Employee</th><th>Starting kit</th><th>Responsibilities</th><th>Inputs</th><th>Outputs</th><th>Tools</th><th>KPIs</th><th>Reports to → hands off to</th></tr>' +
+    B.employees.map((e) => `<tr><td>${e.emoji} <b>${esc(e.name)}</b><br><small>${esc(e.title)}</small></td><td>${e.kit?.installed ? `${esc(e.kit.name)}<br><small class="muted">v${esc(e.kit.version)}</small>` : '-'}</td><td>${esc(e.responsibilities)}</td><td>${esc(e.inputs)}</td><td>${esc(e.outputs)}</td><td>${e.tools.map(esc).join(', ')}</td><td>${e.kpis.map(esc).join(', ')}</td><td>${esc(e.reportsTo === 'Boss' ? 'Boss' : emp(e.reportsTo).name)} → ${e.handsOffTo.map((h) => esc(emp(h).name.split(' ')[0])).join(', ')}</td></tr>`).join('');
   const el = $('#mermaid');
   if (!el.dataset.done) {
     el.textContent = `flowchart TB

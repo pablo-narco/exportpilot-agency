@@ -10,6 +10,7 @@ import { chat, history, logReport } from './chat.js';
 import { startWorkers, runDailyPlan } from './agents.js';
 import { sheets, bridgeEnabled, bridgeState, hydrateFromSheet } from './sheets.js';
 import { llmEnabled } from './llm.js';
+import { kits } from './kits.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -75,7 +76,7 @@ app.use('/app', express.static(path.join(ROOT, 'public', 'app')));
 
 app.get('/api/bootstrap', (_req, res) => res.json({
   agency, clients,
-  employees: employees.map(({ id, name, title, emoji, isManager, responsibilities, inputs, outputs, tools, kpis, reportsTo, handsOffTo }) => ({ id, name, title, emoji, isManager: !!isManager, responsibilities, inputs, outputs, tools, kpis, reportsTo, handsOffTo })),
+  employees: employees.map(({ id, name, title, emoji, isManager, responsibilities, inputs, outputs, tools, kpis, reportsTo, handsOffTo }) => ({ id, name, title, emoji, isManager: !!isManager, responsibilities, inputs, outputs, tools, kpis, reportsTo, handsOffTo, kit: kits[id] })),
   mode: { llm: llmEnabled(), model: llmEnabled() ? config.model : null, sheets: bridgeEnabled(), bridge: bridgeState, bossEmail: !!config.bossEmail, autopilot: config.autopilot, sheetUrl: process.env.SHEET_URL || '' },
 }));
 

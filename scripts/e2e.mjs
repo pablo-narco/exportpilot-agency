@@ -31,6 +31,8 @@ ok('PM audits the campaign', /PM audit/.test((await api('/api/tasks/' + pm.id)).
 const price = kids.find((k) => k.agentId === 'pricing'); ok('Quote uses the real unit cost', /\$0\.85 per kg/.test(price.output) && /freight 8%/.test(price.output), price.output);
 ok('Direct task gives exactly 8 leads in Poland', (await api('/api/tasks/' + direct.id)).j.leads.filter((l) => l.country === 'Poland').length === 8);
 ok('No company appears twice', new Set((await api('/api/leads')).j.map((l) => l.company)).size === (await api('/api/leads')).j.length);
+ok('All 8 ai-employees kits are installed and linked', (await api('/api/bootstrap')).j.employees.every((e) => e.kit.installed && e.kit.version) && new Set((await api('/api/bootstrap')).j.employees.map((e) => e.kit.slug)).size === 8);
+ok('Outreach drafts pass the kit copy check', /passed the copy check/.test(kids.find((k) => k.agentId === 'outreach').output), kids.find((k) => k.agentId === 'outreach').output);
 const blk = tasks.find((t) => t.status === 'Blocked'); await api('/api/tasks/' + blk.id, { note: 'cost €14.50 per piece', requeue: true }, 'PATCH'); tasks = await settle();
 ok('Boss can unblock a task', tasks.find((t) => t.id === blk.id).status === 'Completed', tasks.find((t) => t.id === blk.id));
 for (const id of ['researcher', 'leads', 'outreach', 'content', 'compliance', 'analyst']) { await api('/api/tasks', { agentId: id, title: id === 'compliance' ? 'Compliance pack for BalticTimber to Denmark' : 'Check BalticTimber Components in Denmark', description: '', priority: 'Low', deadline: tom }); if (id === 'leads') await settle(); }

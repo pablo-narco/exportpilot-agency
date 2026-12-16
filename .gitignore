@@ -3,3 +3,6 @@ node_modules/
 /data-test/
 .env
 DEPLOY_SECRETS.local.txt
+
+# Upgrade baselines written by the ai-employees installer
+/employees/*/.upgrade/

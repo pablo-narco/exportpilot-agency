@@ -7,6 +7,7 @@ import { createTask, setStatus } from './tasks.js';
 import { sheets } from './sheets.js';
 import { llmEnabled, structured } from './llm.js';
 import { agencyStats } from './reports.js';
+import { checkEmail, kitHabits } from './kits.js';
 import { importProfile, marketScore, findBuyers, buyersMeta, usdRate, eurUsd, EU, usd } from './sources.js';
 
 const COUNTRIES = ['Germany', 'Netherlands', 'United Arab Emirates', 'UAE', 'Poland', 'Italy', 'Japan', 'United Kingdom', 'UK', 'Denmark',
@@ -66,6 +67,8 @@ async function llmWork(emp, task) {
 Your responsibilities: ${emp.responsibilities}
 Your inputs: ${emp.inputs}
 Your outputs: ${emp.outputs}
+Working habits from your starting kit (ignore its file paths, schedules and product specifics):
+${kitHabits(emp.id)}
 Agency clients (B2B manufacturers we serve): ${JSON.stringify(clients)}
 Today is ${dayKey()}.
 Do the task for real and return a professional, specific deliverable. Use your best knowledge of real trade data, tariffs, certificates, buyers and prices; when a figure is an estimate, say so.
@@ -153,11 +156,15 @@ async function openDataWork(emp, task) {
       if (!targets.length) return blocked(`There are no new leads for ${client.name}${named.length ? ` in ${named.join(', ')}` : ''}. Assign the Lead Hunter first, then re-queue me.`);
       const place = targets[0].country;
       const p = client.hs ? await importProfile(place, client.hs).catch(() => null) : null;
+      const mail = (l) => `Hello,\n\nI am writing on behalf of ${client.name}, a producer of ${client.product} in ${client.origin}. ${l.company} is listed as a ${l.industry} business${l.city ? ` in ${l.city}` : ''}, so I thought this might be relevant to you.\n\nMay I send the purchasing team a spec sheet and an FOB price?\n\nAria Novak, ExportPilot AI`;
+      // The company's own name is not ours to rewrite, so the checker reads the text around it.
+      const problems = checkEmail(targets.map((l) => mail({ ...l, company: 'Your company', city: '' })).join('\n\n'));
+      if (problems?.length) return blocked(`The copy check stopped these drafts: ${problems[0]}`);
       for (const l of targets) { l.status = 'Outreach drafted'; sheets.updateLead(l); emit('lead', l); }
       save();
       return { ...base, summary: `Drafted first emails for ${targets.length} ${place} leads of ${client.name}, plus 2 follow-ups.`,
-        output_markdown: `## Outreach drafts: ${client.name} → ${place}\nNothing has been sent. Each draft waits for the Boss.\n\n` +
-          targets.map((l) => `### ${l.company}\n**Subject:** ${client.product} from ${client.origin}: spec sheet?\n\n> Hello,\n>\n> I am writing on behalf of ${client.name}, a producer of ${client.product} in ${client.origin}. ${l.company} is listed as a ${l.industry} business${l.city ? ` in ${l.city}` : ''}, so I thought this might be relevant to you.\n>\n> May I send the purchasing team a spec sheet and an FOB price?\n>\n> Aria Novak, ExportPilot AI`).join('\n\n') +
+        output_markdown: `## Outreach drafts: ${client.name} → ${place}\nNothing has been sent. Each draft waits for the Boss.${problems ? ' The texts passed the copy check of the ai-employees Sales kit.' : ''}\n\n` +
+          targets.map((l) => `### ${l.company}\n**Subject:** ${client.product} from ${client.origin}: spec sheet?\n\n${mail(l).split('\n').map((x) => `> ${x}`.trimEnd()).join('\n')}`).join('\n\n') +
           `\n\n### Follow-up 1 (day 4)\n> Would samples help you decide? Tell me the quantity and the delivery address.\n\n### Follow-up 2 (day 10)\n> Should I close this, or come back next season?${p ? `\n\n**Talking point:** ${place} imported ${usd(p.value)} under HS ${p.hs} in ${p.year} (${comtradeLink(p)}).` : ''}` };
     }
     case 'content': {

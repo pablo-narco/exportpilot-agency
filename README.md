@@ -16,6 +16,25 @@ ExportPilot AI is an agency of 8 autonomous AI employees: 1 Project Manager and 
 
 Docs: [Proposal](docs/PROPOSAL.md) · [Agency Plan](docs/AGENCY_PLAN.md) · [Presentation](docs/ExportPilot-AI-presentation.pptx) · team config: [`.installed.json`](.installed.json)
 
+## Built on ai-employees
+
+The team starts from the eight kits of [markfulton/ai-employees](https://github.com/markfulton/ai-employees) (MIT), installed into `employees/` with its own `hire` command. Every kit keeps its `.installed.json` receipt, and the root [`.installed.json`](.installed.json) defines the ExportPilot team on top of them.
+
+| ExportPilot employee | Starting kit |
+|---|---|
+| Aria, Project Manager | chief-of-staff |
+| Sara, Lead Hunter | sales-employee |
+| Daniel, Outreach | gtm-engineer |
+| Lena, Content Writer | social-media-employee |
+| Marco, Market Researcher | seo-employee |
+| Omar, Compliance | customer-satisfaction-employee |
+| Yuki, Deal Desk | ad-manager-employee |
+| Priya, Analyst | web-dev-employee |
+
+Four roles match their kit closely. Research, compliance, pricing and analysis were redesigned for export work. The app takes three things from the kits (`src/kits.js`): the rule that nothing goes out without the Boss, the Sales kit's copy checker for every outreach draft, and the kits' working habits in the Claude prompts. The kits' own schedules are not used: the Project Manager plans the day.
+
+To reinstall a kit: `npx ai-employees hire sales-employee --to ./employees/sales-employee`
+
 ## Architecture
 
 ```
@@ -52,7 +71,7 @@ Browser (Boss) ──HTTPS──► Node.js/Express (Render)
 npm install
 cp .env.example .env     # optional; edit values
 npm start                # http://localhost:3000  · login boss / ExportPilot2026!
-npm test                 # 29 end-to-end checks of the assignment criteria, with a stand-in for the Sheet
+npm test                 # 31 end-to-end checks of the assignment criteria, with a stand-in for the Sheet
 npm run smoke            # the same flow against a running or hosted agency (set BASE_URL and BOSS_PASSWORD)
 ```
 
