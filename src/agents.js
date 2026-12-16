@@ -1,5 +1,5 @@
 // The autonomous workforce: a worker loop that lets each of the 8 employees pick up
-// its queued tasks, work on them (Claude API or offline generator), and update status.
+// its queued tasks, work on them (Claude API, or open public data without a key), and update status.
 import { z } from 'zod';
 import { config, agency, clients, employees, employeeById, specialists, dayKey } from './config.js';
 import { db, save, emit, nextId } from './db.js';
@@ -7,6 +7,7 @@ import { createTask, setStatus } from './tasks.js';
 import { sheets } from './sheets.js';
 import { llmEnabled, structured } from './llm.js';
 import { agencyStats } from './reports.js';
+import { importProfile, marketScore, findBuyers, buyersMeta, usdRate, eurUsd, EU, usd } from './sources.js';
 
 const COUNTRIES = ['Germany', 'Netherlands', 'United Arab Emirates', 'UAE', 'Poland', 'Italy', 'Japan', 'United Kingdom', 'UK', 'Denmark',
   'Saudi Arabia', 'France', 'Spain', 'Turkey', 'China', 'South Korea', 'USA', 'United States', 'Canada', 'Uzbekistan', 'Kazakhstan',
@@ -23,10 +24,9 @@ export const detectClient = (text) => {
     c.product.split(/[ ,]+/).some((w) => w.length > 4 && t.includes(w.toLowerCase())));
 };
 const numberIn = (text, word, def, max) => {
-  const m = text.match(new RegExp(`(\\d+)\\s*(?:new\\s+)?(?:\\w+\\s+)?${word}`, 'i'));
+  const m = text.match(new RegExp(`(\\d+)\\s*(?:new\\s+)?(?:\\w+\\s+)?(?:${word})`, 'i'));
   return Math.min(max, m ? Number(m[1]) : def);
 };
-const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
 const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 
 // ---------------------------------------------------------------- structured output schema
@@ -82,111 +82,160 @@ Recently completed agency work:\n${recent || '(none yet)'}`;
   return structured({ system, user, schema: WorkSchema });
 }
 
-// ---------------------------------------------------------------- offline generators
-function offlineWork(emp, task) {
+// ---------------------------------------------------------------- open-data work (no LLM key needed)
+// Every figure comes from a public source or from the live ledger. Anything that is an assumption is labelled as one.
+const pct = (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
+const hsIn = (text, client) => text.match(/\bHS\s*(?:code)?\s*:?\s*(\d{4,6})\b/i)?.[1] || client?.hs;
+const blocked = (reason) => ({ status: 'blocked', blocked_reason: reason });
+const comtradeLink = (p) => `[UN Comtrade, HS ${p.hs}, ${p.year}](https://comtradeplus.un.org/)`;
+
+async function openDataWork(emp, task) {
   const text = `${task.title} ${task.description}`;
-  const client = detectClient(text) || pick(clients, hash(task.id));
-  const countries = detectCountries(text).length ? detectCountries(text) : client.targets;
-  const seed = hash(task.id + text);
+  const client = detectClient(text);
+  const named = detectCountries(text);
+  const countries = named.length ? named : detectCountries((client?.targets || []).join(' '));
+  const country = countries[0];
   const base = { status: 'completed', blocked_reason: '', leads: [], posts: [], subtasks: [] };
+  const needClient = () => blocked(`I cannot tell which client this is for. Please name one: ${clients.map((c) => c.name).join(', ')}.`);
 
   switch (emp.id) {
     case 'pm': {
       const t = text.toLowerCase();
+      const c = client || clients[0];
+      const ctry = countries.length ? countries : detectCountries(c.targets.join(' '));
       const want = [];
-      const add = (agent_id, title, description, priority = task.priority) => want.push({ agent_id, title, description, priority });
-      const ctry = countries.join(', ');
-      const broad = /launch|campaign|enter|expand|export plan|go to market|new market|full/.test(t);
-      if (broad || /market|research|countr/.test(t)) add('researcher', `Market selection: ${client.product} → ${ctry}`, `Score ${ctry} for ${client.name} (${client.product}, origin ${client.origin}). Demand, tariffs, competitors, price level.`);
-      if (broad || /complian|hs code|certif|document|customs/.test(t)) add('compliance', `Compliance pack: ${client.product} to ${countries[0]}`, `HS code, duties, certificates and document checklist for ${client.name} exporting ${client.product} from ${client.origin} to ${countries[0]}.`);
-      if (broad || /price|quote|incoterm|cost/.test(t)) add('pricing', `Export quote ladder for ${client.name}`, `Build EXW/FOB/CIF/DAP quotes for ${client.product} to ${countries[0]}. ${(task.description.match(/(cost|price)[^.]*\d[^.]*/i) || [''])[0]}`);
-      if (broad || /lead|buyer|distribut|import|sales/.test(t)) add('leads', `Find 6 buyer leads in ${countries[0]} for ${client.name}`, `Importers / distributors / wholesalers of ${client.product} in ${countries[0]}.`);
-      if (broad || /outreach|email|sequence|meeting/.test(t)) add('outreach', `Outreach sequence for ${client.name} leads in ${countries[0]}`, `3-step email + LinkedIn sequence to the newest ${countries[0]} leads for ${client.name}.`);
-      if (broad || /content|post|linkedin|catalog/.test(t)) add('content', `2 LinkedIn posts for ${client.name}`, `Publish 2 LinkedIn posts positioning ${client.name} (${client.product}) for buyers in ${ctry}.`);
-      if (broad || /kpi|report|performance|bottleneck/.test(t)) add('analyst', 'KPI review after campaign kickoff', `Review throughput, blocked work and lead/content KPIs for ${client.name} campaign.`, 'Low');
-      if (!want.length) { add('researcher', `Research brief: ${task.title}`, task.description || task.title); add('analyst', `Impact check: ${task.title}`, 'Check agency KPIs relevant to this request.', 'Low'); }
+      const add = (agent_id, title, description, priority = task.priority) => want.push({ agent_id, title, description: `${description}\n\nBoss brief: ${task.title}. ${task.description}`.trim(), priority });
+      const broad = /launch|campaign|\benter\b|expand|export plan|go.to.market|new market|full/.test(t);
+      if (broad || /market|research|countr/.test(t)) add('researcher', `Market selection: ${c.product} → ${ctry.join(', ')}`, `Compare import demand in ${ctry.join(', ')} for ${c.name}.`);
+      if (broad || /complian|hs code|certif|document|customs/.test(t)) add('compliance', `Compliance pack: ${c.product} to ${ctry[0]}`, `Documents and certificates for ${c.name}, ${c.origin} → ${ctry[0]}.`);
+      if (broad || /price|quote|incoterm|cost/.test(t)) add('pricing', `Export quote ladder for ${c.name} → ${ctry[0]}`, `EXW / FOB / CIF / DAP ladder for ${c.product} to ${ctry[0]}.`);
+      if (broad || /lead|buyer|distribut|importer|sales/.test(t)) add('leads', `Find 6 buyer leads in ${ctry[0]} for ${c.name}`, `Wholesalers and distributors for ${c.product} in ${ctry[0]}.`);
+      if (broad || /outreach|email|sequence|meeting/.test(t)) add('outreach', `Outreach sequence for ${c.name} leads in ${ctry[0]}`, `First-touch emails to the newest ${ctry[0]} leads of ${c.name}.`);
+      if (broad || /content|\bposts?\b|linkedin|catalog/.test(t)) add('content', `2 LinkedIn posts for ${c.name}`, `Posts for buyers of ${c.product} in ${ctry[0]}.`);
+      if (broad || /kpi|report|performance|bottleneck/.test(t)) add('analyst', `KPI review: ${c.name} in ${ctry[0]}`, 'Throughput, blocked work, leads and content.', 'Low');
+      if (!want.length) return blocked('I could not turn this into work for the team. Tell me the client, the market and what you want: research, compliance, pricing, leads, outreach, posts or a KPI report.');
       return { ...base, subtasks: want, summary: `Delegated ${want.length} sub-tasks for "${task.title}".`,
-        output_markdown: `## Delegation plan — ${task.title}\nClient: **${client.name}** · Markets: **${ctry}**\n\n` + want.map((w, i) => `${i + 1}. **${employeeById[w.agent_id].name}** (${employeeById[w.agent_id].title}) — ${w.title} · _${w.priority}_`).join('\n') + '\n\nI will audit each deliverable and roll results into the ledger and the daily email.' };
+        output_markdown: `## Delegation plan: ${task.title}\nClient: **${c.name}** · Markets: **${ctry.join(', ')}**\n\n` + want.map((w, i) => `${i + 1}. **${employeeById[w.agent_id].name}** (${employeeById[w.agent_id].title}): ${w.title} · _${w.priority}_`).join('\n') + '\n\nOutreach waits for the leads, and the KPI review waits for everyone. I audit the results when all sub-tasks are done.' };
     }
     case 'researcher': {
-      const rows = countries.map((c, i) => {
-        const h = Math.abs(hash(c + client.product));
-        return { c, demand: 55 + (h % 40), tariff: (h % 12) + '%', comp: ['Low', 'Medium', 'High'][h % 3], score: 50 + ((h >> 3) % 45) - i };
-      }).sort((a, b) => b.score - a.score);
-      return { ...base, summary: `Scored ${rows.length} markets for ${client.name}; top pick ${rows[0].c}.`,
-        output_markdown: `## Export market selection — ${client.product} (${client.name})\n\n| Market | Import demand index | Avg. tariff | Competition | Fit score |\n|---|---|---|---|---|\n` +
-          rows.map((r) => `| ${r.c} | ${r.demand} | ${r.tariff} | ${r.comp} | **${r.score}** |`).join('\n') +
-          `\n\n**Recommendation:** enter **${rows[0].c}** first via distributors; use ${rows[1]?.c || rows[0].c} as second market.\n\n_Offline-mode estimate — connect Claude API for sourced research._` };
+      const hs = hsIn(text, client);
+      if (!hs) return needClient();
+      if (!countries.length) return blocked('Please name at least one target country to research.');
+      const found = [];
+      for (const c of countries.slice(0, 5)) { const p = await importProfile(c, hs); if (p) found.push({ ...p, score: marketScore(p) }); }
+      if (!found.length) return blocked(`UN Comtrade has no import figures for HS ${hs} in ${countries.join(', ')}. Try another country or HS code.`);
+      found.sort((a, b) => b.score - a.score);
+      const missing = countries.slice(0, 5).filter((c) => !found.some((f) => f.country === c));
+      const top = found[0];
+      return { ...base, summary: `Compared ${found.length} markets on UN trade data; best fit ${top.country} (${usd(top.value)} imported in ${top.year}).`,
+        output_markdown: `## Market selection: ${client ? `${client.product} (${client.name})` : `HS ${hs}`}\n\n| Market | Imports | Year | Change on prior year | Largest suppliers | Score |\n|---|---|---|---|---|---|\n` +
+          found.map((p) => `| ${p.country} | ${usd(p.value)} | ${p.year} | ${p.growth === null ? 'n/a' : pct(p.growth)} | ${p.suppliers.map((s) => `${s.name} ${Math.round(s.share * 100)}%`).join(', ')} | **${p.score}** |`).join('\n') +
+          `\n\n**Recommendation:** start with **${top.country}**. It imported ${usd(top.value)} in ${top.year}${top.growth === null ? '' : `, ${pct(top.growth)} on the year before`}, and the largest supplier (${top.suppliers[0]?.name || 'n/a'}) holds ${Math.round((top.suppliers[0]?.share || 0) * 100)}%.\n\n` +
+          (missing.length ? `No published figures for: ${missing.join(', ')}.\n\n` : '') +
+          `**How the score works (0-100):** market size up to 50, growth up to 25, and up to 25 when no single supplier dominates.\n\n**Source:** ${comtradeLink(top)}${found.some((f) => !f.live) ? ' (saved copy; the live service did not answer)' : ', read live'}. HS ${hs} is a heading, so it also covers related products.` };
     }
     case 'leads': {
-      const n = numberIn(text, 'lead', 5, 15);
-      const country = countries[0];
-      const pre = { Germany: ['Nord', 'Rhein', 'Hansa', 'Alpen', 'Elb'], Netherlands: ['Holland', 'Delta', 'Oranje', 'Maas'], 'United Arab Emirates': ['Gulf', 'Al Noor', 'Emirates', 'Falcon'], Poland: ['Wisła', 'Polska', 'Mazur', 'Bałtyk'], Italy: ['Milano', 'Tirreno', 'Lombarda', 'Roma'], Japan: ['Sakura', 'Nihon', 'Kansai', 'Fuji'], 'United Kingdom': ['Thames', 'Albion', 'Pennine', 'Crown'], Denmark: ['Nordic', 'Dansk', 'Øresund'], 'Saudi Arabia': ['Riyadh', 'Najd', 'Al Safa'] }[country] || ['Global', 'Prime', 'Euro', 'Union'];
-      const word = client.product.split(' ').find((w) => w.length > 4) || 'Trade';
-      const sfx = { Germany: 'Import GmbH', Netherlands: 'Trading B.V.', Poland: 'Sp. z o.o.', Italy: 'Distribuzione S.r.l.', Japan: 'Trading K.K.', 'United Kingdom': 'Wholesale Ltd', Denmark: 'ApS', 'United Arab Emirates': 'General Trading LLC', 'Saudi Arabia': 'Trading Est.' }[country] || 'Trading Ltd';
-      const roles = ['Head of Purchasing', 'Category Manager', 'Import Manager', 'CEO / Owner', 'Sourcing Director'];
-      const types = ['Importer', 'Distributor', 'Wholesaler', 'Private-label packer', 'Retail chain buyer'];
-      const sources = ['Europages directory', 'Kompass database', 'Trade-fair exhibitor list', 'LinkedIn Sales Navigator', 'National importers association'];
-      const mids = [word[0].toUpperCase() + word.slice(1), 'Food & Fibre', 'Naturkost', 'Select', 'Supply', 'Sourcing', 'Partners', 'Commodities', 'Home', 'Market'];
-      const taken = new Set(db.leads.map((l) => l.company));
-      const leads = Array.from({ length: n }, (_, i) => {
-        let name; let k = 0;
-        do { name = `${pick(pre, seed + i + k)} ${pick(mids, (seed >> 2) + i * 3 + k * 7)} ${sfx}`; k++; } while (taken.has(name) && k < 40);
-        taken.add(name);
-        return { company: name, contact_role: pick(roles, seed + i * 3), country,
-          industry: `${pick(types, seed + i * 7)} — ${client.product}`, website: '', score: 60 + (Math.abs(seed + i * 13) % 38), source: `${pick(sources, seed + i * 5)} (offline sim)` };
-      });
-      return { ...base, leads, summary: `Generated ${n} buyer leads in ${country} for ${client.name}.`,
-        output_markdown: `## ${n} buyer leads — ${client.name} → ${country}\n\n| # | Company | Contact role | Type | Score | Source |\n|---|---|---|---|---|---|\n` + leads.map((l, i) => `| ${i + 1} | ${l.company} | ${l.contact_role} | ${l.industry.split(' — ')[0]} | ${l.score} | ${l.source} |`).join('\n') + '\n\nHanded to Outreach for sequencing.' };
+      if (!client) return needClient();
+      const n = numberIn(text, 'lead|buyer|distribut|importer|wholesaler', 5, 15);
+      const rows = findBuyers(country, client.segment, n, new Set(db.leads.map((l) => l.company)));
+      if (!rows.length) return blocked(`I have no unused companies for ${client.product} in ${country}. Please give me another country, for example ${client.targets.filter((c) => c !== country).join(' or ')}.`);
+      const leads = rows.map((b) => ({ company: b.name, contact_role: 'Purchasing (to identify)', country, industry: b.kind || client.segment, website: b.website, score: b.score, source: `OpenStreetMap ${b.osm}`, phone: b.phone, city: b.city }));
+      return { ...base, leads, summary: `Found ${leads.length} real companies in ${country} for ${client.name}.`,
+        output_markdown: `## ${leads.length} buyer leads: ${client.name} → ${country}\n\n| # | Company | Type | City | Website | Phone | Score |\n|---|---|---|---|---|---|---|\n` +
+          rows.map((b, i) => `| ${i + 1} | [${b.name}](https://www.openstreetmap.org/${b.osm}) | ${b.kind || '-'} | ${b.city || '-'} | ${b.website ? `[site](${/^https?:/.test(b.website) ? b.website : 'https://' + b.website})` : '-'} | ${b.phone || '-'} | ${b.score} |`).join('\n') +
+          (rows.length < n ? `\n\nYou asked for ${n}. Only ${rows.length} unused companies are on record for this market.` : '') +
+          `\n\n**How the score works (0-100):** wholesale or trade business 40 (other shop 20), website 30, phone 20, city 10. It measures how easy the company is to reach, not whether it wants to buy.\n\n**Source:** ${buyersMeta.source}, copy of ${buyersMeta.fetched}. Check each company before contacting it.` };
     }
     case 'outreach': {
-      const country = countries[0];
-      const targets = db.leads.filter((l) => l.country === country).slice(-5);
-      return { ...base, summary: `3-step sequence for ${targets.length || 'new'} ${country} leads of ${client.name}.`,
-        output_markdown: `## Outreach sequence — ${client.name} → ${country}\n**Leads in sequence:** ${targets.map((l) => l.company).join(', ') || 'next lead batch'}\n\n` +
-          `**Email 1 — Day 0** · Subject: _${client.product} supplier from ${client.origin} for ${country}_\n> Hello {{first_name}}, we produce ${client.product} in ${client.origin} and already ship to buyers who need stable quality and documents in order. Could I send our spec sheet and an FOB quote?\n\n` +
-          `**Email 2 — Day 4** · Subject: _Samples + certificates_\n> Following up — we can dispatch free samples this week and share all certificates up front.\n\n` +
-          `**LinkedIn DM — Day 6**\n> Hi {{first_name}}, saw you buy ${client.product.split(' ')[0]} for the ${country} market — open to a 15-min call?\n\n**Email 3 — Day 10** · Break-up email with a one-line value reminder.` };
+      if (!client) return needClient();
+      const targets = db.leads.filter((l) => l.client === client.name && (!named.length || named.includes(l.country)) && l.status === 'New').slice(-6);
+      if (!targets.length) return blocked(`There are no new leads for ${client.name}${named.length ? ` in ${named.join(', ')}` : ''}. Assign the Lead Hunter first, then re-queue me.`);
+      const place = targets[0].country;
+      const p = client.hs ? await importProfile(place, client.hs).catch(() => null) : null;
+      for (const l of targets) { l.status = 'Outreach drafted'; sheets.updateLead(l); emit('lead', l); }
+      save();
+      return { ...base, summary: `Drafted first emails for ${targets.length} ${place} leads of ${client.name}, plus 2 follow-ups.`,
+        output_markdown: `## Outreach drafts: ${client.name} → ${place}\nNothing has been sent. Each draft waits for the Boss.\n\n` +
+          targets.map((l) => `### ${l.company}\n**Subject:** ${client.product} from ${client.origin}: spec sheet?\n\n> Hello,\n>\n> I am writing on behalf of ${client.name}, a producer of ${client.product} in ${client.origin}. ${l.company} is listed as a ${l.industry} business${l.city ? ` in ${l.city}` : ''}, so I thought this might be relevant to you.\n>\n> May I send the purchasing team a spec sheet and an FOB price?\n>\n> Aria Novak, ExportPilot AI`).join('\n\n') +
+          `\n\n### Follow-up 1 (day 4)\n> Would samples help you decide? Tell me the quantity and the delivery address.\n\n### Follow-up 2 (day 10)\n> Should I close this, or come back next season?${p ? `\n\n**Talking point:** ${place} imported ${usd(p.value)} under HS ${p.hs} in ${p.year} (${comtradeLink(p)}).` : ''}` };
     }
     case 'content': {
-      const n = numberIn(text, 'post', 2, 6);
-      const platformMatch = text.match(/linkedin|facebook|instagram|twitter|\bx\b|blog|telegram/i);
-      const platform = platformMatch ? { x: 'X (Twitter)', twitter: 'X (Twitter)' }[platformMatch[0].toLowerCase()] || platformMatch[0][0].toUpperCase() + platformMatch[0].slice(1).toLowerCase() : 'LinkedIn';
-      const platformName = platform === 'Linkedin' ? 'LinkedIn' : platform;
-      const angles = ['Why foreign buyers switch suppliers', 'Behind the scenes: quality control', 'Certificates ready before you ask', '3 numbers every importer checks', 'From our field to your warehouse', 'Customer story: first container shipped'];
-      const posts = Array.from({ length: n }, (_, i) => {
-        const angle = pick(angles, seed + i);
-        return { platform: platformName, title: `${angle} — ${client.name}`,
-          body: `${angle}.\n\n${client.name} produces ${client.product} in ${client.origin}. Buyers in ${countries.join(', ')} tell us the same three things matter: consistent specs, complete export documents, and predictable lead times.\n\nThat is exactly what we built our export process around. 📦\n\nLooking for a reliable supplier? DM us for the spec sheet and an FOB quote.\n\n#export #B2B #${client.product.split(' ')[0]} #sourcing` };
-      });
-      return { ...base, posts, summary: `Published ${n} ${platformName} post(s) for ${client.name}.`,
-        output_markdown: `## ${n} ${platformName} post(s) — ${client.name}\n\n` + posts.map((p, i) => `### ${i + 1}. ${p.title}\n${p.body}`).join('\n\n') };
+      const n = numberIn(text, 'posts?', 2, 6);
+      const platform = /facebook/i.test(text) ? 'Facebook' : /instagram/i.test(text) ? 'Instagram' : /telegram/i.test(text) ? 'Telegram' : /\bblog\b/i.test(text) ? 'Blog' : 'LinkedIn';
+      const who = client?.name || agency.name;
+      const done = db.posts.filter((p) => p.client === (client?.name || '')).length;
+      let ideas;
+      if (client) {
+        const list = [];
+        for (const c of countries.slice(0, 3)) { const p = await importProfile(c, client.hs).catch(() => null); if (p) list.push(p); }
+        ideas = list.flatMap((p) => [
+          [`${p.country} imported ${usd(p.value)} in this category in ${p.year}`, `${p.country} imported ${usd(p.value)} of goods under HS ${p.hs} in ${p.year}${p.growth === null ? '' : `, ${pct(p.growth)} on the year before`}.\n\n${client.name} makes ${client.product} in ${client.origin} and is looking for distributors there.\n\nBuying in this category? Ask us for the spec sheet.\n\nSource: UN Comtrade.`],
+          [`Who supplies ${p.country} today? ${client.name} looked it up`, `Largest suppliers to ${p.country} under HS ${p.hs} in ${p.year}:\n\n${p.suppliers.map((s, i) => `${i + 1}. ${s.name}: ${Math.round(s.share * 100)}%`).join('\n')}\n\nIf you want a second source, ${client.name} offers ${client.product} from ${client.origin}.\n\nSource: UN Comtrade.`],
+        ]);
+        ideas.push(
+          [`Five things to ask a new supplier of ${client.product}`, `Before a first order, ask for:\n\n1. A written specification\n2. Samples from current production\n3. The certificate of origin\n4. The Incoterm and the named place\n5. Lead time in writing\n\n${client.name} is ready to answer all five.`],
+          [`EXW, FOB or DAP: which quote should you ask ${client.name} for?`, `EXW: you collect at the factory and handle everything after that.\nFOB: the seller clears export and loads the vessel.\nDAP: the seller delivers to your door and you pay import duty.\n\nNew to importing? DAP is the easiest to compare with a local price.`],
+        );
+      } else {
+        ideas = [
+          ['Your product is ready to export. Is your paperwork?', 'Small manufacturers often have the product but no export department.\n\nExportPilot AI gives them one: market research, buyer leads, compliance checklists, quotes and outreach drafts, run by one project manager and seven AI specialists.'],
+          ['What happens after you give ExportPilot AI one goal', 'You write one sentence, such as "launch in Germany".\n\nThe project manager splits it into tasks for research, compliance, pricing, leads, outreach and content. You watch each task move on a live board, and you approve every message before it goes out.'],
+          ['Pick your first export market with data', 'Our market researcher compares countries on UN trade statistics: how much they import, whether demand is growing, and whether one supplier dominates.\n\nYou get a ranked table with the source, and the scoring rule is written under it.'],
+          ['An AI team that tells you when it is stuck', 'No unit cost? Our pricing analyst does not guess. The task is marked Blocked with the reason, and it continues when you add the number.'],
+          ['One ledger for the whole export project', 'Every task, lead and post goes into one Google Sheet. The dashboard, the chat and the daily email all read the same numbers.'],
+          ['Four prices for one product', 'EXW, FOB, CIF and DAP answer different questions from a buyer. Our deal desk prepares all four from your unit cost, with every assumption listed.'],
+        ];
+      }
+      const posts = Array.from({ length: n }, (_, i) => ideas[(done + i) % ideas.length]).map(([title, body]) => ({ platform, title, body }));
+      return { ...base, posts, summary: `Published ${n} ${platform} post${n === 1 ? '' : 's'} for ${who} on the Content Hub.`,
+        output_markdown: `## ${n} ${platform} post${n === 1 ? '' : 's'}: ${who}\nPublished on our Content Hub. Each page has a share button for LinkedIn, so the last click on a social network stays with the Boss.\n\n` + posts.map((p, i) => `### ${i + 1}. ${p.title}\n${p.body}`).join('\n\n') };
     }
     case 'compliance': {
-      const country = countries[0];
-      const p = client.product.toLowerCase();
-      const hs = /buckwheat/.test(p) ? '1008.10 (buckwheat)' : /wool|knit/.test(p) ? '6110.11 (jerseys/pullovers, of wool)' : /timber|wood/.test(p) ? '4407.11 (sawn coniferous wood)' : '— (classify with broker)';
-      const eu = ['Germany', 'Netherlands', 'Poland', 'Italy', 'Denmark', 'France', 'Spain', 'Austria', 'Belgium', 'Sweden', 'Finland', 'Latvia', 'Lithuania', 'Estonia', 'Czech Republic', 'Romania'].includes(country);
-      const certs = [/buckwheat|flax|organic/.test(p) && 'Phytosanitary certificate', /organic/.test(p) && (eu ? 'EU organic COI via TRACES NT' : 'Organic certificate (destination-recognised)'), /timber/.test(p) && 'ISPM-15 / FSC chain-of-custody', /wool/.test(p) && 'Textile fibre-composition label', 'Certificate of origin (CT-1 / EUR.1 where applicable)', 'Commercial invoice + packing list'].filter(Boolean);
-      return { ...base, summary: `Compliance pack for ${client.product} → ${country}.`,
-        output_markdown: `## Compliance pack — ${client.product} (${client.origin} → ${country})\n- **HS code:** ${hs}\n- **Regime:** ${eu ? 'EU Common Customs Tariff + EU food/product law' : `${country} national tariff`}\n- **Certificates:** ${certs.join('; ')}\n- **Labelling:** language of ${country}, importer address, lot number\n- **Risks:** document mismatch between invoice and certificate quantities is the #1 cause of holds — check before dispatch.\n\n_Offline-mode summary — verify duty rate on ${eu ? 'EU Access2Markets' : 'the destination customs portal'}._` };
+      if (!client) return needClient();
+      const fromEU = EU.includes(client.origin); const toEU = EU.includes(country);
+      const inside = fromEU && toEU;
+      const food = client.segment === 'food'; const wood = client.segment === 'timber'; const textile = client.segment === 'textile';
+      const docs = [
+        'Commercial invoice and packing list',
+        inside ? 'CMR waybill (proof of transport for VAT-exempt intra-EU supply)' : 'Transport document (CMR, bill of lading or air waybill)',
+        !inside && 'Export declaration in the country of origin',
+        !inside && 'Certificate of origin from the chamber of commerce',
+        food && !inside && 'Phytosanitary certificate from the plant-protection authority',
+        food && toEU && 'Organic goods: Certificate of Inspection (COI) issued in TRACES before dispatch',
+        food && !toEU && `Organic claim: check that ${country} recognises your organic certificate`,
+        textile && 'Fibre-composition label in the language of the destination',
+        wood && 'ISPM 15 mark on wooden packaging',
+        wood && toEU && 'EU deforestation rules (EUDR): check the current start date and your due-diligence duties',
+        wood && !toEU && 'Proof of legal harvest, which many buyers ask for',
+      ].filter(Boolean);
+      const portal = toEU ? ['Access2Markets', 'https://trade.ec.europa.eu/access-to-markets/'] : { 'United Kingdom': ['UK Trade Tariff', 'https://www.trade-tariff.service.gov.uk/'], Japan: ['Japan Customs tariff', 'https://www.customs.go.jp/english/tariff/'], 'United Arab Emirates': ['Dubai Customs', 'https://www.dubaicustoms.gov.ae/'], 'Saudi Arabia': ['ZATCA customs', 'https://zatca.gov.sa/en/'] }[country] || ['Market Access Map', 'https://www.macmap.org/'];
+      return { ...base, summary: `Document checklist for ${client.product}, ${client.origin} → ${country} (${docs.length} items).`,
+        output_markdown: `## Compliance pack: ${client.product}, ${client.origin} → ${country}\n- **HS heading to start from:** ${client.hs}. Confirm the full code with a customs broker.\n- **Route:** ${inside ? 'sale inside the EU single market, so there is no customs duty or customs declaration' : `export from ${client.origin}, customs import into ${country}`}\n- **Duty rate:** ${inside ? 'none between EU countries' : `look up the full code in [${portal[0]}](${portal[1]})`}\n\n### Documents\n${docs.map((d) => `- [ ] ${d}`).join('\n')}\n\n### Check before dispatch\nQuantities, weights and product names must match on the invoice, packing list and certificates.\n\n_Working checklist, not legal advice. A licensed broker should confirm it before the first shipment._` };
     }
     case 'pricing': {
-      const m = text.match(/(\d+(?:\.\d+)?)\s*(?:\$|usd|eur|€)|(?:\$|usd|eur|€)\s*(\d+(?:\.\d+)?)/i);
-      const exw = Number(m?.[1] || m?.[2] || 1);
-      const country = countries[0];
-      const fob = +(exw * 1.08).toFixed(2); const cif = +(fob * 1.12).toFixed(2); const dap = +(cif * 1.06).toFixed(2);
-      return { ...base, summary: `Incoterms ladder for ${client.name} → ${country}: EXW ${exw} → DAP ${dap}.`,
-        output_markdown: `## Export quote — ${client.name} → ${country}\n| Incoterm | Price / unit (USD) | Includes |\n|---|---|---|\n| EXW | ${exw.toFixed(2)} | goods at factory |\n| FOB | ${fob} | + inland freight, export clearance |\n| CIF | ${cif} | + ocean freight, insurance |\n| DAP | ${dap} | + destination delivery (duty unpaid) |\n\nRecommended quote: **FOB ${fob}** with 25% margin target. Offline-mode multipliers — replace with live freight rates.` };
+      const num = (re) => { const m = text.match(re); return m ? Number(m[1].replace(',', '.')) : null; };
+      const eur = /€|\beur\b/i.test(text);
+      let cost = num(/(?:\$|€|usd|eur|cost|price)\s*(?:of|is|:|=)?\s*(?:\$|€)?\s*(\d+(?:[.,]\d+)?)/i) ?? num(/(\d+(?:[.,]\d+)?)\s*(?:\$|€|usd|eur)/i);
+      if (!cost) return blocked(precheck(emp, { title: '', description: '' }));
+      let note = '';
+      if (eur) { const r = await eurUsd(); if (!r) return blocked('The exchange-rate service did not answer, so I cannot convert EUR to USD. Re-queue me in a minute.'); note = `Cost converted from €${cost} at ${r} USD/EUR. `; cost *= r; }
+      const a = { margin: num(/margin\s*(?:of|is|:)?\s*(\d+(?:[.,]\d+)?)\s*%/i) ?? 20, inland: num(/inland\s*(?:of|is|:)?\s*(\d+(?:[.,]\d+)?)\s*%/i) ?? 5, freight: num(/freight\s*(?:of|is|:)?\s*(\d+(?:[.,]\d+)?)\s*%/i) ?? 10, insurance: 0.5, delivery: num(/delivery\s*(?:of|is|:)?\s*(\d+(?:[.,]\d+)?)\s*%/i) ?? 5 };
+      const exw = cost * (1 + a.margin / 100); const fob = exw * (1 + a.inland / 100); const cif = fob * (1 + (a.freight + a.insurance) / 100); const dap = cif * (1 + a.delivery / 100);
+      const fx = country ? await usdRate(country) : null;
+      const unit = text.match(/(?:\d|usd|eur|\$|€)\s*(?:\/|per )\s*([a-zа-я0-9³]+)/i)?.[1] || 'unit';
+      const row = (k, v, inc) => `| ${k} | $${v.toFixed(2)} |${fx ? ` ${(v * fx.rate).toFixed(2)} |` : ''} ${inc} |`;
+      return { ...base, summary: `Quote ladder${client ? ` for ${client.name}` : ''}${country ? ` → ${country}` : ''}: EXW $${exw.toFixed(2)} to DAP $${dap.toFixed(2)} per ${unit}.`,
+        output_markdown: `## Export quote${client ? `: ${client.name}` : ''}${country ? ` → ${country}` : ''}\nUnit cost: **$${cost.toFixed(2)} per ${unit}**. ${note}\n\n| Incoterm | Price |${fx ? ` In ${fx.cur} |` : ''} Adds |\n|---|---|${fx ? '---|' : ''}---|\n${row('EXW', exw, `${a.margin}% margin`)}\n${row('FOB', fob, 'inland freight, export clearance')}\n${row('CIF', cif, 'main freight, insurance')}\n${row('DAP', dap, 'delivery to the buyer, import duty not included')}\n\n**Assumptions, to replace with real offers:** margin ${a.margin}%, inland ${a.inland}%, freight ${a.freight}%, insurance ${a.insurance}%, destination delivery ${a.delivery}%. Write for example "freight 8%" in the task to change one.${fx ? `\n\n**Exchange rate:** 1 USD = ${fx.rate} ${fx.cur} (${fx.date}).` : ''}` };
     }
     case 'analyst': {
       const s = agencyStats();
-      const top = Object.entries(s.perAgent).sort((a, b) => b[1].completedWeek - a[1].completedWeek)[0];
+      const rank = Object.values(s.perAgent).sort((x, y) => y.completedWeek - x.completedWeek);
+      const stuck = db.tasks.filter((t) => t.status === 'Blocked');
+      const late = db.tasks.filter((t) => t.status !== 'Completed' && t.deadline && t.deadline < s.date);
       return { ...base, summary: `KPI report: ${s.today.completed} done today, ${s.totals.blocked} blocked, ${s.today.leads} leads, ${s.today.posts} posts.`,
-        output_markdown: `## Agency KPI report — ${dayKey()}\n- Tasks total: **${s.totals.all}** (running ${s.totals.inProgress}, queued ${s.totals.queued}, blocked ${s.totals.blocked}, completed ${s.totals.completed})\n- Completed today: **${s.today.completed}** · Leads today: **${s.today.leads}** · Posts today: **${s.today.posts}**\n- Avg completion time: **${s.avgCompletionMin} min**\n- Top performer this week: **${employeeById[top[0]].name}** (${top[1].completedWeek} tasks)\n\n**Bottlenecks:** ${s.totals.blocked ? db.tasks.filter((t) => t.status === 'Blocked').map((t) => `${t.id} (${employeeById[t.agentId].name}): ${t.blockedReason}`).join('; ') : 'none — flow is healthy.'}` };
+        output_markdown: `## Agency KPI report, ${s.date}\n| Metric | Today | Last 7 days |\n|---|---|---|\n| Tasks completed | ${s.today.completed} | ${s.week.completed} |\n| Leads | ${s.today.leads} | ${s.week.leads} |\n| Posts | ${s.today.posts} | ${s.week.posts} |\n\nAverage completion time: **${s.avgCompletionMin} min**. Top performer this week: **${rank[0].completedWeek ? `${rank[0].name} (${rank[0].completedWeek} tasks)` : 'nobody yet'}**.\n\n### Bottlenecks\n${stuck.length ? stuck.map((t) => `- **${t.id}** ${employeeById[t.agentId].name}: ${t.blockedReason}`).join('\n') : 'No blocked tasks.'}\n\n### Overdue\n${late.length ? late.map((t) => `- **${t.id}** ${t.title} (due ${t.deadline})`).join('\n') : 'Nothing is overdue.'}` };
     }
-    default:
-      return { ...base, summary: 'Done.', output_markdown: `Completed: ${task.title}` };
+    default: return blocked('Unknown role.');
   }
 }
 
@@ -200,10 +249,10 @@ async function perform(emp, task) {
     if (blocker) result = { status: 'blocked', blocked_reason: blocker };
     else if (llmEnabled()) {
       try { result = await llmWork(emp, task); task.engine = 'claude'; }
-      catch (e) { console.error(`[agent ${emp.id}] LLM failed, using offline generator:`, e.message); result = offlineWork(emp, task); task.engine = 'offline (LLM error)'; }
-    } else { result = offlineWork(emp, task); task.engine = 'offline'; }
+      catch (e) { console.error(`[agent ${emp.id}] Claude failed, using open data:`, e.message); result = await openDataWork(emp, task); task.engine = 'open data (Claude error)'; }
+    } else { result = await openDataWork(emp, task); task.engine = 'open data'; }
 
-    // Let the "In Progress" state be visible on the live board.
+    // Keep "In Progress" on the live board long enough to be seen.
     const minMs = config.workMinMs + Math.abs(hash(task.id)) % Math.max(1, config.workMaxMs - config.workMinMs);
     const wait = minMs - (Date.now() - started);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -215,7 +264,7 @@ async function perform(emp, task) {
     const client = detectClient(`${task.title} ${task.description}`);
     for (const l of result.leads || []) {
       const lead = { id: nextId('lead', 'L'), createdAt: new Date().toISOString(), company: l.company, contactRole: l.contact_role, country: l.country,
-        industry: l.industry, website: l.website, score: Math.round(l.score), source: l.source, status: 'New', client: client?.name || '', taskId: task.id };
+        industry: l.industry, website: l.website, score: Math.round(l.score), source: l.source, phone: l.phone || '', city: l.city || '', status: 'New', client: client?.name || '', taskId: task.id };
       db.leads.push(lead); sheets.appendLead(lead); emit('lead', lead);
     }
     for (const p of result.posts || []) {
@@ -233,7 +282,7 @@ async function perform(emp, task) {
     if (task.parentId) auditParent(task.parentId);
   } catch (e) {
     console.error(`[agent ${emp.id}]`, e);
-    setStatus(task, 'Blocked', { blockedReason: `Internal error: ${e.message}` });
+    setStatus(task, 'Blocked', { blockedReason: `A data source failed: ${e.message}. Press “Unblock & re-queue” to try again.` });
   }
 }
 
@@ -250,11 +299,19 @@ function auditParent(parentId) {
   }
 }
 
+// Hand-offs: outreach needs the leads first, and the KPI review needs everyone else's results.
+const siblings = (t) => db.tasks.filter((x) => x.id !== t.id && (t.parentId ? x.parentId === t.parentId : !x.parentId && /autopilot/.test(t.assignedBy) && x.assignedBy === t.assignedBy && x.deadline === t.deadline));
+function waitingFor(t) {
+  const needs = { outreach: ['leads'], analyst: ['researcher', 'leads', 'outreach', 'content', 'compliance', 'pricing'] }[t.agentId];
+  return Boolean(needs) && siblings(t).some((x) => needs.includes(x.agentId) && ['Queued', 'In Progress'].includes(x.status));
+}
+
 const busy = new Set();
 function tick() {
   for (const emp of employees) {
     if (busy.has(emp.id)) continue;
     const next = db.tasks.filter((t) => t.agentId === emp.id && t.status === 'Queued')
+      .filter((t) => !waitingFor(t))
       .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.createdAt.localeCompare(b.createdAt))[0];
     if (!next) continue;
     busy.add(emp.id);
@@ -281,16 +338,19 @@ export function runDailyPlan(force = false) {
   const c = clients[dayIdx % clients.length];
   const c2 = clients[(dayIdx + 1) % clients.length];
   const by = `${employeeById.pm.name} (PM autopilot)`;
+  const market = c.targets[Math.floor(dayIdx / clients.length) % c.targets.length];
+  const market2 = c2.targets[Math.floor(dayIdx / clients.length) % c2.targets.length];
   const plan = [
     ['researcher', `Market scan: ${c.product} demand in ${c.targets.join(', ')}`, `Weekly market selection refresh for ${c.name}.`, 'Medium'],
-    ['leads', `Find 6 buyer leads in ${c.targets[0]} for ${c.name}`, `Importers/distributors of ${c.product} in ${c.targets[0]}.`, 'High'],
+    ['leads', `Find 6 buyer leads in ${market} for ${c.name}`, `Wholesalers and distributors for ${c.product} in ${market}.`, 'High'],
     ['content', `Publish 2 LinkedIn posts for ${c2.name}`, `Position ${c2.name} (${c2.product}) for buyers in ${c2.targets.join(', ')}.`, 'Medium'],
-    ['compliance', `Compliance pack: ${c2.product} to ${c2.targets[1]}`, `HS code, duties, certificates for ${c2.name} → ${c2.targets[1]}.`, 'Medium'],
-    ['pricing', `Export quote ladder for ${c.name} → ${c.targets[0]}`, `Client has not yet confirmed unit cost; build ladder once received.`, 'High'],
-    ['outreach', `Outreach sequence for ${c.name} leads in ${c.targets[0]}`, `Sequence for the newest ${c.targets[0]} leads.`, 'Medium'],
+    ['compliance', `Compliance pack: ${c2.product} to ${market2}`, `Documents and certificates for ${c2.name}, ${c2.origin} → ${market2}.`, 'Medium'],
+    ['pricing', `Export quote ladder for ${c.name} → ${c.targets[0]}`, `The client has not confirmed the unit cost yet.`, 'High'],
+    ['outreach', `Outreach sequence for ${c.name} leads in ${market}`, `First-touch emails to the newest ${market} leads of ${c.name}.`, 'Medium'],
     ['analyst', 'Daily KPI & bottleneck report', 'Analyse live ledger data and flag bottlenecks.', 'Low'],
   ];
-  const created = plan.map(([agentId, title, description, priority]) => createTask({ agentId, title, description, priority, assignedBy: by, deadline: today }));
+  const open = new Set(db.tasks.filter((t) => t.status !== 'Completed').map((t) => t.title));
+  const created = plan.filter(([, title]) => !open.has(title)).map(([agentId, title, description, priority]) => createTask({ agentId, title, description, priority, assignedBy: by, deadline: today }));
   console.log(`[autopilot] PM created ${created.length} routine tasks for ${today}`);
   return created;
 }

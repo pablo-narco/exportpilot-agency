@@ -244,7 +244,7 @@ function connect() {
 (async () => {
   B = await api('/api/bootstrap');
   const m = B.mode;
-  $('#modes').innerHTML = `<span class="mode ${m.llm ? 'on' : ''}">${m.llm ? '🧠 Claude ' + esc(m.model) : '🧠 Offline generators'}</span>
+  $('#modes').innerHTML = `<span class="mode ${m.llm ? 'on' : ''}">${m.llm ? '🧠 Claude ' + esc(m.model) : '🌐 Open public data'}</span>
     <span class="mode ${m.sheets ? 'on' : ''}">${m.sheets ? (m.sheetUrl ? `<a href="${esc(m.sheetUrl)}" target="_blank">📗 Google Sheet ledger ↗</a>` : '📗 Sheet ledger on') : '📗 Sheet ledger off'}</span>
     <span class="mode ${m.autopilot ? 'on' : ''}">🤖 Autopilot ${m.autopilot ? 'on' : 'off'}</span>`;
   $('#subtitle').textContent = `${B.agency.name} · ${B.agency.type}`;

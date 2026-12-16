@@ -21,6 +21,10 @@ function store(thread, role, text, meta = {}) {
   return msg;
 }
 
+// Every emailed report leaves a line in the PM chat, so the count survives a restart (the chat is saved in the Sheet).
+export const REPORT_MARK = '📧 Daily report emailed: ';
+export function logReport(subject) { store('pm', 'pm', REPORT_MARK + subject); }
+
 // ------------------------------------------------------------------ data tools (shared by both engines)
 const tools = {
   get_agency_stats: () => { const s = agencyStats(); delete s.series; return s; },
@@ -113,7 +117,7 @@ function ruleAnswer(text, thread) {
   if (/post|publish|пост|публик/.test(t)) {
     const posts = tools.list_posts({ date: 'today' });
     const plat = {}; posts.forEach((p) => { plat[p.platform] = (plat[p.platform] || 0) + 1; });
-    return `**${posts.length} post${posts.length === 1 ? '' : 's'} published today**${posts.length ? ` on ${Object.entries(plat).map(([k, v]) => `${k} (${v})`).join(', ')}` : ''}.\n` +
+    return `**${posts.length} post${posts.length === 1 ? '' : 's'} published today**${posts.length ? ` for ${Object.entries(plat).map(([k, v]) => `${k} (${v})`).join(', ')}. They are live on our Content Hub, with a share button for the social network` : ''}.\n` +
       posts.map((p) => `- ${fmtTime(p.publishedAt)} · **${p.platform}** · [${p.title}](${p.link})`).join('\n');
   }
   if (/most|top|best|больше всего|лучш/.test(t)) {

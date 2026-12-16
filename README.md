@@ -21,7 +21,7 @@ Docs: [Proposal](docs/PROPOSAL.md) · [Agency Plan](docs/AGENCY_PLAN.md) · team
 ```
 Browser (Boss) ──HTTPS──► Node.js/Express (Render)
                            ├─ Worker loop: 8 agents pick up Queued tasks → In Progress → Completed/Blocked
-                           │      └─ Claude API (structured outputs) or offline generators
+                           │      └─ Claude API when a key is set, otherwise open public data (src/sources.js)
                            ├─ PM chat: Claude tool-use over live data (or rule engine)
                            ├─ SSE /api/events → live dashboard updates
                            └─ Apps Script bridge ──► Google Sheet (Ledger, Leads, Posts, Chat tabs)
@@ -29,12 +29,22 @@ Browser (Boss) ──HTTPS──► Node.js/Express (Render)
 ```
 
 * **Automation bridges** (the scripted integrations the assignment asks for)
-  * Sheets: `src/sheets.js` ⇄ `apps-script/Code.gs`, which upserts each task row by Task ID and appends leads, posts and chat messages. On a fresh container the DB is **re-hydrated from the Sheet**, so free hosting that sleeps loses no data.
+  * Sheets: `src/sheets.js` ⇄ `apps-script/Code.gs`, which upserts each task row by Task ID and appends leads, posts and chat messages. On a fresh container the DB is **restored from the Sheet** before any request is answered, so free hosting that sleeps loses no data.
   * Email: the Apps Script `sendDailyReport` daily trigger pulls the HTML bulletin from the agency and sends it via Gmail. There is also a "Send daily email now" button.
   * Dashboard: `src/server.js` + `public/`
   * Chat: `src/chat.js`, with tools such as `list_tasks`, `list_leads`, `list_posts`, `get_agency_stats`, `create_task` and `unblock_task`
 * **Agents:** `src/agents.js`. Each employee has one task in progress at a time, picked by priority and then by age. The PM turns broad goals into sub-tasks and audits them when they finish. Missing inputs produce a real `Blocked` status with a reason.
-* **No hard-coded demo data:** everything on screen is produced by the agents at runtime and mirrored to the Sheet.
+* **Real data, no key needed** (`src/sources.js`):
+
+  | Data | Source | Used by |
+  |---|---|---|
+  | Imports by country, growth, top suppliers | UN Comtrade public API, read live | Researcher, Content, Outreach |
+  | Companies with website, phone and city | OpenStreetMap (ODbL), snapshot in `src/data/buyers.json` | Lead Hunter |
+  | Exchange rates | Frankfurter (central-bank reference rates), read live | Pricing |
+  | Tasks, leads, posts, KPIs | The agency's own ledger | PM, Analyst |
+
+  The three client companies in `.installed.json` are sample briefs. Replace them with your own. Pricing percentages are assumptions, and every quote lists them.
+* **Guardrail:** outreach emails are drafts and posts go to the agency's own Content Hub. Nothing is sent to a company or a social network without the Boss.
 
 ## Run locally
 
@@ -42,10 +52,11 @@ Browser (Boss) ──HTTPS──► Node.js/Express (Render)
 npm install
 cp .env.example .env     # optional; edit values
 npm start                # http://localhost:3000  · login boss / ExportPilot2026!
-npm run smoke            # end-to-end test: assigns tasks, waits for completion, asks the 6 required questions
+npm test                 # 29 end-to-end checks of the assignment criteria, with a stand-in for the Sheet
+npm run smoke            # the same flow against a running or hosted agency (set BASE_URL and BOSS_PASSWORD)
 ```
 
-Without `ANTHROPIC_API_KEY` the agents use built-in offline generators, and leads are labelled "(offline sim)". With a key they do real AI work with Claude and the chat understands free-form questions.
+Without `ANTHROPIC_API_KEY` the agents work from the public sources above and the chat uses rules over live data. With a key, Claude writes the deliverables and the chat understands free-form questions. The key is paid and optional.
 
 ## Setup: Google Sheet ledger + daily email (≈10 min)
 

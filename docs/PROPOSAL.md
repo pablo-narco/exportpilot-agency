@@ -4,7 +4,7 @@
 **Type:** B2B Export Growth Agency (autonomous, 1 Project Manager + 7 AI specialists)
 
 ## Problem and client
-Small and mid-size manufacturers (food producers, textile makers, timber and component plants) often have products that foreign buyers would purchase, but **no export department**. They don't know which countries want their product, who the importers and distributors are, which HS code, duties and certificates apply, or how to quote in Incoterms. An in-house export team costs well over $100k a year, so most SMEs sell only in their home market.
+Small and mid-size manufacturers (food producers, textile makers, timber and component plants) often have products that foreign buyers would purchase, but **no export department**. They don't know which countries want their product, who the importers and distributors are, which HS code, duties and certificates apply, or how to quote in Incoterms. A full in-house export team is out of reach for many of them, so they sell only in their home market.
 
 **Client:** B2B. Owners and sales directors of SME manufacturers who want foreign distributors and wholesale buyers (initial accounts: an organic grain producer, a wool-knitwear maker and a timber-components plant).
 

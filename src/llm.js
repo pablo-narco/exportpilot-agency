@@ -1,5 +1,5 @@
 // Claude API wrapper. Every call is optional: without ANTHROPIC_API_KEY the agency
-// runs in "offline mode" with deterministic generators (agents.js / chat.js).
+// works from open public data (agents.js, sources.js) and a rule-based chat (chat.js).
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { config } from './config.js';

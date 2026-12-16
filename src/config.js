@@ -33,7 +33,7 @@ export const config = {
   model: process.env.CLAUDE_MODEL || 'claude-opus-5-5',
   effort: process.env.CLAUDE_EFFORT || 'low',
   autopilot: (process.env.AUTOPILOT || 'on') !== 'off',
-  // Simulated "thinking time" per task in offline mode (ms) so statuses are visible live.
+  // Minimum time a task stays In Progress (ms), so the Boss can see it move on the live board.
   workMinMs: Number(process.env.WORK_MIN_MS || 6000),
   workMaxMs: Number(process.env.WORK_MAX_MS || 15000),
 };

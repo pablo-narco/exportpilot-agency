@@ -3,7 +3,7 @@
     "name": "ExportPilot AI",
     "type": "B2B Export Growth Agency",
     "tagline": "We take small manufacturers from 'local only' to their first foreign B2B buyers.",
-    "problem": "Small and mid-size manufacturers (SMEs) have export-ready products but no export department: they do not know which countries want their product, who the importers/distributors are, which certificates and customs codes apply, or how to quote in Incoterms. Hiring an export team costs $150k+/year, so 9 out of 10 SMEs never export.",
+    "problem": "Small and mid-size manufacturers (SMEs) have export-ready products but no export department: they do not know which countries want their product, who the importers/distributors are, which certificates and customs codes apply, or how to quote in Incoterms. Hiring a full export team is out of reach for many of them, so they sell only at home.",
     "client": "B2B: small and mid-size manufacturers and producers (food, textiles, building materials, industrial components) that want foreign distributors and wholesale buyers.",
     "services": [
       "Export market selection report (demand, tariffs, competition) per product",
@@ -12,12 +12,48 @@
       "Trade compliance pack: HS code, certificates, documents checklist",
       "Export price quotes (EXW / FOB / CIF / DAP) and landed-cost calculations"
     ],
-    "timezone": "Asia/Almaty"
+    "timezone": "Europe/Kiev"
   },
   "clients": [
-    { "id": "C1", "name": "Steppe Organics", "product": "organic buckwheat and flax seeds", "origin": "Kazakhstan", "targets": ["Germany", "Netherlands", "UAE"] },
-    { "id": "C2", "name": "AltaiWool Textiles", "product": "merino wool knitwear and blankets", "origin": "Kazakhstan", "targets": ["Poland", "Italy", "Japan"] },
-    { "id": "C3", "name": "BalticTimber Components", "product": "kiln-dried timber and furniture components", "origin": "Latvia", "targets": ["United Kingdom", "Denmark", "Saudi Arabia"] }
+    {
+      "id": "C1",
+      "name": "Steppe Organics",
+      "product": "organic buckwheat and flax seeds",
+      "origin": "Kazakhstan",
+      "targets": [
+        "Germany",
+        "Netherlands",
+        "United Arab Emirates"
+      ],
+      "hs": "1008",
+      "segment": "food"
+    },
+    {
+      "id": "C2",
+      "name": "AltaiWool Textiles",
+      "product": "merino wool knitwear and blankets",
+      "origin": "Kazakhstan",
+      "targets": [
+        "Poland",
+        "Italy",
+        "Japan"
+      ],
+      "hs": "6110",
+      "segment": "textile"
+    },
+    {
+      "id": "C3",
+      "name": "BalticTimber Components",
+      "product": "kiln-dried timber and furniture components",
+      "origin": "Latvia",
+      "targets": [
+        "United Kingdom",
+        "Denmark",
+        "Saudi Arabia"
+      ],
+      "hs": "4407",
+      "segment": "timber"
+    }
   ],
   "employees": [
     {
@@ -29,10 +65,27 @@
       "responsibilities": "Receives goals from the Boss, breaks them into sub-tasks, delegates to the 7 specialists, audits their output, keeps the Google Sheet ledger current, sends the daily status email and answers the Boss in chat using live ledger data.",
       "inputs": "Boss tasks and chat messages; status updates from all 7 employees; ledger data.",
       "outputs": "Delegation plans, sub-tasks, ledger rows, daily status email, chat answers.",
-      "tools": ["Google Sheets ledger (Apps Script bridge)", "Gmail (MailApp daily report)", "Claude API", "Agency database"],
-      "kpis": ["Tasks delegated", "On-time completion rate", "Blocked tasks resolved", "Daily report sent"],
+      "tools": [
+        "Google Sheets ledger (Apps Script)",
+        "Gmail daily report (Apps Script)",
+        "Dashboard chat"
+      ],
+      "kpis": [
+        "Tasks delegated",
+        "On-time completion rate",
+        "Blocked tasks resolved",
+        "Daily report sent"
+      ],
       "reportsTo": "Boss",
-      "handsOffTo": ["researcher", "leads", "outreach", "content", "compliance", "pricing", "analyst"]
+      "handsOffTo": [
+        "researcher",
+        "leads",
+        "outreach",
+        "content",
+        "compliance",
+        "pricing",
+        "analyst"
+      ]
     },
     {
       "id": "researcher",
@@ -42,10 +95,20 @@
       "responsibilities": "Scores target countries for a client's product: import demand, tariffs, competitors, price levels, entry barriers. Recommends the top markets.",
       "inputs": "Client product + candidate countries from PM.",
       "outputs": "Market selection reports with a scored country table.",
-      "tools": ["Claude API (research)", "Trade statistics (UN Comtrade / ITC TradeMap references)"],
-      "kpis": ["Market reports delivered", "Countries scored"],
+      "tools": [
+        "UN Comtrade API (import statistics)",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "Market reports delivered",
+        "Countries scored"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["leads", "compliance", "pricing"]
+      "handsOffTo": [
+        "leads",
+        "compliance",
+        "pricing"
+      ]
     },
     {
       "id": "leads",
@@ -55,10 +118,19 @@
       "responsibilities": "Builds lists of foreign importers, distributors and wholesalers that fit the client's product and target market; qualifies and scores each lead.",
       "inputs": "Target market + product from PM / Market Researcher.",
       "outputs": "Qualified buyer leads (company, contact role, country, source, score, status).",
-      "tools": ["Claude API", "Trade directories (Kompass, Europages, trade-fair exhibitor lists)", "Leads database + Google Sheet"],
-      "kpis": ["Leads generated per day", "Qualified-lead rate"],
+      "tools": [
+        "OpenStreetMap company data",
+        "Leads sheet",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "Leads generated per day",
+        "Qualified-lead rate"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["outreach"]
+      "handsOffTo": [
+        "outreach"
+      ]
     },
     {
       "id": "outreach",
@@ -68,10 +140,20 @@
       "responsibilities": "Writes personalised multi-step email/LinkedIn sequences for each lead batch and plans follow-ups to book buyer meetings.",
       "inputs": "Lead lists from Lead Hunter; client value proposition; price quotes.",
       "outputs": "Outreach sequences (subject lines, 3-step emails, LinkedIn DMs), follow-up plan.",
-      "tools": ["Claude API", "Email templates", "CRM (agency database)"],
-      "kpis": ["Sequences created", "Leads contacted", "Meetings proposed"],
+      "tools": [
+        "Leads sheet",
+        "Email templates",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "Sequences created",
+        "Leads contacted",
+        "Meetings proposed"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["analyst"]
+      "handsOffTo": [
+        "analyst"
+      ]
     },
     {
       "id": "content",
@@ -81,10 +163,20 @@
       "responsibilities": "Writes and publishes LinkedIn posts, export catalog copy and case studies that make the client credible to foreign buyers.",
       "inputs": "Client product info, campaign goals from PM, market insights from Researcher.",
       "outputs": "Published posts (platform, title, link, time), catalog copy.",
-      "tools": ["Claude API", "Agency Content Hub (public post pages)", "LinkedIn (manual push)"],
-      "kpis": ["Posts published per day", "Platforms covered"],
+      "tools": [
+        "Content Hub (public post pages)",
+        "LinkedIn share link",
+        "UN Comtrade API",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "Posts published per day",
+        "Platforms covered"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["outreach"]
+      "handsOffTo": [
+        "outreach"
+      ]
     },
     {
       "id": "compliance",
@@ -94,10 +186,18 @@
       "responsibilities": "Determines HS code, import duties, required certificates (phytosanitary, CE, EUR.1, organic), labelling rules and the full shipping documents checklist for a product/country pair.",
       "inputs": "Product + destination country from PM / Researcher.",
       "outputs": "Compliance packs (HS code, duties, certificates, document checklist, risks).",
-      "tools": ["Claude API", "EU Access2Markets / national customs tariff references"],
-      "kpis": ["Compliance packs delivered", "Blocked shipments avoided"],
+      "tools": [
+        "Official tariff portals (EU, UK, Japan, UAE, Saudi Arabia)",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "Compliance packs delivered",
+        "Blocked shipments avoided"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["pricing"]
+      "handsOffTo": [
+        "pricing"
+      ]
     },
     {
       "id": "pricing",
@@ -107,10 +207,19 @@
       "responsibilities": "Builds export price quotes in EXW / FOB / CIF / DAP, calculates landed cost for the buyer and margin for the client.",
       "inputs": "Product cost, volume, destination from PM; duties from Compliance.",
       "outputs": "Quote sheets with Incoterms ladder and landed-cost breakdown.",
-      "tools": ["Claude API", "Freight rate references", "Calculator"],
-      "kpis": ["Quotes produced", "Average quoted margin"],
+      "tools": [
+        "Frankfurter exchange-rate API",
+        "Incoterms calculator",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "Quotes produced",
+        "Average quoted margin"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["outreach"]
+      "handsOffTo": [
+        "outreach"
+      ]
     },
     {
       "id": "analyst",
@@ -120,10 +229,19 @@
       "responsibilities": "Monitors the whole agency: throughput, cycle time, blocked work, lead and content KPIs; flags bottlenecks and recommends fixes to the PM.",
       "inputs": "Ledger + KPI data from all employees.",
       "outputs": "KPI reports, bottleneck alerts, weekly performance review.",
-      "tools": ["Agency database", "Google Sheet ledger", "Claude API"],
-      "kpis": ["KPI reports produced", "Bottlenecks flagged"],
+      "tools": [
+        "Agency database",
+        "Google Sheets ledger",
+        "Claude API (optional)"
+      ],
+      "kpis": [
+        "KPI reports produced",
+        "Bottlenecks flagged"
+      ],
       "reportsTo": "pm",
-      "handsOffTo": ["pm"]
+      "handsOffTo": [
+        "pm"
+      ]
     }
   ]
 }

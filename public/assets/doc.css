@@ -5,3 +5,4 @@ h1{color:#0f3d3e;line-height:1.25}.muted{color:#6b7f7d;font-size:14px;text-decor
 table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}th,td{border:1px solid #d6e2e0;padding:6px 10px;text-align:left}th{background:#e6efed}
 blockquote{border-left:3px solid #3ddbb0;margin:8px 0;padding:4px 14px;color:#38504e;background:#fff}
 code{background:#e6efed;padding:1px 5px;border-radius:4px}
+.btn{display:inline-block;background:#0f3d3e;color:#fff;padding:9px 16px;border-radius:8px;text-decoration:none}

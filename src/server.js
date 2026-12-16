@@ -6,7 +6,7 @@ import cron from 'node-cron';
 import { db, bus, save } from './db.js';
 import { createTask, filterTasks, getTask, setStatus } from './tasks.js';
 import { agencyStats, agentReport, dailyEmail, tasksCsv, reportCsv } from './reports.js';
-import { chat, history } from './chat.js';
+import { chat, history, logReport } from './chat.js';
 import { startWorkers, runDailyPlan } from './agents.js';
 import { sheets, bridgeEnabled, bridgeState, hydrateFromSheet } from './sheets.js';
 import { llmEnabled } from './llm.js';
@@ -15,6 +15,11 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
+
+// After a cold start, wait until the ledger is restored from the Google Sheet before answering with data.
+let markReady; const ready = new Promise((r) => { markReady = r; });
+const NO_DATA = ['/healthz', '/login', '/api/login', '/api/logout'];
+app.use((req, _res, next) => { if (NO_DATA.includes(req.path) || req.path.startsWith('/assets')) next(); else ready.then(() => next()); });
 
 // ------------------------------------------------------------------ auth (HMAC-signed cookie, single Boss account)
 const sign = (v) => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');
@@ -47,14 +52,14 @@ app.use('/assets', express.static(path.join(ROOT, 'public', 'assets')));
 app.get('/posts/:id', (req, res) => {
   const p = db.posts.find((x) => x.id === req.params.id);
   if (!p) return res.status(404).send('Post not found');
-  res.send(page(`${p.title}`, `<p class="muted">${esc(p.platform)} · ${new Date(p.publishedAt).toLocaleString()} · ${esc(p.client)}</p><div class="md" data-md="${esc(p.body || p.title)}"></div><p class="muted">Published by ${esc(employeeById.content.name)}, ${esc(agency.name)} Content Hub · task ${esc(p.taskId)}</p>`));
+  res.send(page(`${p.title}`, `<p class="muted">For ${esc(p.platform)} · published ${new Date(p.publishedAt).toLocaleString('en-GB')}${p.client ? ` · ${esc(p.client)}` : ''}</p><div class="md" data-md="${esc(p.body || p.title)}"></div><p class="muted">Published by ${esc(employeeById.content.name)}, ${esc(agency.name)} Content Hub · task ${esc(p.taskId)}</p><p><a class="btn" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(p.link)}">Share on LinkedIn</a></p>`));
 });
 // Called by the Apps Script daily trigger (token-protected).
 app.get('/api/bridge/daily-report', (req, res) => {
   if (!config.bridgeToken || !safeEq(req.query.token || '', config.bridgeToken)) return res.status(403).json({ error: 'bad token' });
   runDailyPlan();
   const mail = dailyEmail();
-  db.reports.push({ at: new Date().toISOString(), subject: mail.subject, via: 'apps-script-trigger' }); save();
+  logReport(mail.subject);
   res.json(mail);
 });
 
@@ -110,7 +115,7 @@ app.get('/api/export/leads.csv', (_req, res) => {
   const rows = [['Lead ID', 'Created', 'Company', 'Contact Role', 'Country', 'Industry', 'Source', 'Score', 'Status', 'Client', 'Task ID'], ...db.leads.map((l) => [l.id, l.createdAt, l.company, l.contactRole, l.country, l.industry, l.source, l.score, l.status, l.client, l.taskId])];
   res.type('text/csv').attachment('exportpilot-leads.csv').send(rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'));
 });
-app.get('/report/print', (_req, res) => res.send(dailyEmail().html.replace('<div', '<div onload="print()"') + '<script>setTimeout(()=>print(),400)</script>'));
+app.get('/report/print', (_req, res) => res.send('<!doctype html><meta charset="utf-8"><title>ExportPilot AI report</title>' + dailyEmail().html + '<script>setTimeout(()=>print(),400)</script>'));
 app.get('/output/:id', (req, res) => {
   const t = getTask(req.params.id);
   if (!t) return res.status(404).send('Task not found');
@@ -128,7 +133,7 @@ app.post('/api/email/send-now', async (_req, res) => {
   if (!bridgeEnabled() || !config.bossEmail) return res.status(400).json({ error: 'Configure SHEETS_BRIDGE_URL and BOSS_EMAIL first', preview: mail });
   const r = await sheets.sendEmail(config.bossEmail, mail.subject, mail.html);
   if (r?.error) return res.status(502).json({ error: r.error });
-  db.reports.push({ at: new Date().toISOString(), subject: mail.subject, via: 'dashboard' }); save();
+  logReport(mail.subject);
   res.json({ ok: true, subject: mail.subject });
 });
 app.get('/api/email/preview', (_req, res) => res.send(dailyEmail().html));
@@ -159,6 +164,7 @@ function page(title, body) {
 app.listen(config.port, async () => {
   console.log('[boot] listening; restoring ledger from Google Sheet…');
   await hydrateFromSheet().catch((e) => console.error('[boot] hydrate error', e.message));
+  markReady();
   startWorkers();
   if (config.autopilot) {
     runDailyPlan();
@@ -167,5 +173,5 @@ app.listen(config.port, async () => {
   }
   console.log(`\n🧭 ${agency.name} Boss Command Center → http://localhost:${config.port}`);
   console.log(`   Boss login: ${config.bossUser} / ${config.bossPassword === 'ExportPilot2026!' ? 'ExportPilot2026! (default — set BOSS_PASSWORD)' : '(from env)'}`);
-  console.log(`   Claude API: ${llmEnabled() ? config.model : 'OFF (offline generators)'} · Google Sheet bridge: ${bridgeEnabled() ? 'ON' : 'OFF'} · Autopilot: ${config.autopilot ? 'ON' : 'OFF'}\n`);
+  console.log(`   Claude API: ${llmEnabled() ? config.model : 'OFF (open public data)'} · Google Sheet bridge: ${bridgeEnabled() ? 'ON' : 'OFF'} · Autopilot: ${config.autopilot ? 'ON' : 'OFF'}\n`);
 });

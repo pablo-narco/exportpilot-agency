@@ -10,7 +10,7 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: TZ
-        value: Asia/Almaty
+        value: Europe/Kiev
       - key: BOSS_USER
         value: boss
       - key: BOSS_PASSWORD

@@ -6,8 +6,13 @@ import { db, save, emit } from './db.js';
 export const LEDGER_HEADERS = [
   'Task ID', 'Timestamp', 'Assigned By', 'Agent Name', 'Task Description', 'Priority', 'Status',
   'Output / Result Link', 'Completion Time',
-  'Title', 'Deadline', 'Started At', 'Blocked Reason', 'Agent ID', 'Parent Task', 'Output Summary',
+  'Title', 'Deadline', 'Started At', 'Blocked Reason', 'Agent ID', 'Parent Task', 'Output Summary', 'Output',
 ];
+const LEAD_HEADERS = ['Lead ID', 'Created', 'Company', 'Contact Role', 'Country', 'Industry', 'Source', 'Score', 'Status', 'Client', 'Task ID', 'Website', 'Phone', 'City'];
+const POST_HEADERS = ['Post ID', 'Published', 'Platform', 'Title', 'Link', 'Client', 'Task ID', 'Body'];
+// A cell that starts with = or + would be read as a formula.
+const txt = (v) => (/^[=+]/.test(String(v ?? '')) ? `'${v}` : v ?? '');
+const leadRow = (l) => [l.id, l.createdAt, txt(l.company), l.contactRole, l.country, l.industry, l.source, l.score, l.status, l.client, l.taskId, l.website || '', txt(l.phone), txt(l.city)];
 
 export const bridgeEnabled = () => Boolean(config.bridgeUrl);
 export const bridgeState = { ok: null, lastError: null, lastSync: null, pending: 0 };
@@ -19,10 +24,10 @@ export function taskLink(task) {
 export function taskToRow(t) {
   return [
     t.id, t.createdAt, t.assignedBy, employeeById[t.agentId]?.name + ' — ' + employeeById[t.agentId]?.title,
-    `${t.title}: ${t.description}`.slice(0, 2000), t.priority, t.status,
+    `${t.title}: ${t.description}`.slice(0, 6000), t.priority, t.status,
     t.status === 'Completed' ? taskLink(t) : '', t.completedAt || '',
     t.title, t.deadline || '', t.startedAt || '', t.blockedReason || '', t.agentId, t.parentId || '',
-    (t.output || '').replace(/\s+/g, ' ').slice(0, 1500),
+    txt(t.summary || ''), txt((t.output || '').slice(0, 45000)),
   ];
 }
 
@@ -65,21 +70,29 @@ function enqueue(action, payload) {
 
 export const sheets = {
   upsertTask: (t) => enqueue('upsertTask', { sheet: 'Ledger', headers: LEDGER_HEADERS, key: t.id, row: taskToRow(t) }),
-  appendLead: (l) => enqueue('append', { sheet: 'Leads', headers: ['Lead ID', 'Created', 'Company', 'Contact Role', 'Country', 'Industry', 'Source', 'Score', 'Status', 'Client', 'Task ID', 'Website'],
-    row: [l.id, l.createdAt, l.company, l.contactRole, l.country, l.industry, l.source, l.score, l.status, l.client, l.taskId, l.website || ''] }),
-  appendPost: (p) => enqueue('append', { sheet: 'Posts', headers: ['Post ID', 'Published', 'Platform', 'Title', 'Link', 'Client', 'Task ID'],
-    row: [p.id, p.publishedAt, p.platform, p.title, p.link, p.client, p.taskId] }),
+  appendLead: (l) => enqueue('append', { sheet: 'Leads', headers: LEAD_HEADERS, row: leadRow(l) }),
+  updateLead: (l) => enqueue('upsertTask', { sheet: 'Leads', headers: LEAD_HEADERS, key: l.id, row: leadRow(l) }),
+  appendPost: (p) => enqueue('append', { sheet: 'Posts', headers: POST_HEADERS,
+    row: [p.id, p.publishedAt, p.platform, p.title, p.link, p.client, p.taskId, txt(p.body)] }),
   appendChat: (m) => enqueue('append', { sheet: 'Chat', headers: ['Msg ID', 'Time', 'Thread', 'From', 'Text'],
-    row: [m.id, m.at, m.thread, m.role, m.text.slice(0, 4000)] }),
+    row: [m.id, m.at, m.thread, m.role, txt(m.text.slice(0, 40000))] }),
   sendEmail: (to, subject, html) => enqueue('sendEmail', { to, subject, html }),
   ping: () => (bridgeEnabled() ? call('ping', {}) : Promise.resolve({ ok: false, skipped: true })),
 };
 
 // Re-hydrate the local DB from the Sheet (used after a container restart on free hosting).
 export async function hydrateFromSheet() {
-  if (!bridgeEnabled() || db.tasks.length) return false;
+  if (!bridgeEnabled() || db.tasks.length) return true;
+  let data;
+  for (let i = 1; i <= 6 && !data; i++) {
+    try { data = await call('dump', {}); } catch (e) { console.error(`[sheets] restore attempt ${i} failed:`, e.message); await new Promise((r) => setTimeout(r, 3000 * i)); }
+  }
+  if (!data) {
+    // Never reuse ids that may already exist in the Sheet: that would overwrite real rows.
+    db.seq = { task: 9000, lead: 9000, post: 9000, msg: 9000 };
+    return false;
+  }
   try {
-    const data = await call('dump', {});
     const ledger = data.sheets?.Ledger || [];
     for (const r of ledger) {
       if (!r['Task ID']) continue;
@@ -89,17 +102,18 @@ export async function hydrateFromSheet() {
         priority: r['Priority'], status: r['Status'], deadline: r['Deadline'] || null,
         startedAt: r['Started At'] || null, completedAt: r['Completion Time'] || null,
         blockedReason: r['Blocked Reason'] || null, parentId: r['Parent Task'] || null,
-        output: r['Output Summary'] || '', events: [],
+        summary: r['Output Summary'] || '', output: r['Output'] || r['Output Summary'] || '',
+        events: [['Timestamp', 'Queued', `Assigned by ${r['Assigned By']}`], ['Started At', 'In Progress', ''], ['Completion Time', 'Completed', '']].filter(([k]) => r[k]).map(([k, status, note]) => ({ at: r[k], status, note })),
       });
     }
     for (const r of data.sheets?.Leads || []) {
       if (!r['Lead ID']) continue;
       db.leads.push({ id: r['Lead ID'], createdAt: r['Created'], company: r['Company'], contactRole: r['Contact Role'], country: r['Country'],
-        industry: r['Industry'], source: r['Source'], score: Number(r['Score']) || 0, status: r['Status'], client: r['Client'], taskId: r['Task ID'], website: r['Website'] });
+        industry: r['Industry'], source: r['Source'], score: Number(r['Score']) || 0, status: r['Status'], client: r['Client'], taskId: r['Task ID'], website: r['Website'], phone: r['Phone'] || '', city: r['City'] || '' });
     }
     for (const r of data.sheets?.Posts || []) {
       if (!r['Post ID']) continue;
-      db.posts.push({ id: r['Post ID'], publishedAt: r['Published'], platform: r['Platform'], title: r['Title'], link: r['Link'], client: r['Client'], taskId: r['Task ID'], body: '' });
+      db.posts.push({ id: r['Post ID'], publishedAt: r['Published'], platform: r['Platform'], title: r['Title'], link: r['Link'], client: r['Client'], taskId: r['Task ID'], body: r['Body'] || '' });
     }
     for (const r of data.sheets?.Chat || []) {
       if (!r['Msg ID']) continue;

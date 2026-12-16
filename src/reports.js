@@ -18,7 +18,7 @@ export function agentReport(id, { date = dayKey() } = {}) {
   const kpis = {};
   if (id === 'leads') { kpis['Leads today'] = db.leads.filter((l) => day(l.createdAt) === date).length; kpis['Leads total'] = db.leads.length; kpis['Avg lead score'] = avg(db.leads.map((l) => l.score)); }
   if (id === 'content') { kpis['Posts today'] = db.posts.filter((p) => day(p.publishedAt) === date).length; kpis['Posts total'] = db.posts.length; kpis['Platforms'] = [...new Set(db.posts.map((p) => p.platform))].join(', ') || '—'; }
-  if (id === 'pm') { kpis['Tasks delegated'] = db.tasks.filter((t) => t.parentId).length; kpis['Boss tasks received'] = db.tasks.filter((t) => t.assignedBy === 'Boss' || t.assignedBy === 'Boss (chat)').length; kpis['Daily reports sent'] = (db.reports || []).length; }
+  if (id === 'pm') { kpis['Tasks delegated'] = db.tasks.filter((t) => t.parentId).length; kpis['Boss tasks received'] = db.tasks.filter((t) => t.assignedBy === 'Boss' || t.assignedBy === 'Boss (chat)').length; kpis['Daily reports sent'] = db.chats.filter((m) => m.role === 'pm' && m.text.startsWith('📧 Daily report emailed')).length; }
   if (id === 'researcher') kpis['Market reports'] = completed.length;
   if (id === 'outreach') kpis['Sequences created'] = completed.length;
   if (id === 'compliance') kpis['Compliance packs'] = completed.length;
